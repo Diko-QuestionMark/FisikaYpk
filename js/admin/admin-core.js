@@ -3,10 +3,37 @@ const ICON_PLUS = `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" s
 const ICON_EDIT = `<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 3a2.828 2.828 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5L17 3z"></path></svg>`;
 const ICON_TRASH = `<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg>`;
 const ICON_SEARCH = `<svg class="crud-search-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>`;
+const ICON_MORE = `<svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="12" cy="5.5" r="1.75"/><circle cx="12" cy="12" r="1.75"/><circle cx="12" cy="18.5" r="1.75"/></svg>`;
+
+function closeCrudMenus() {
+  document.querySelectorAll(".crud-menu-wrap.open").forEach((el) => {
+    el.classList.remove("open");
+    const card = el.closest(".crud-card");
+    if (card) card.style.zIndex = "";
+  });
+}
+
+function toggleCrudMenu(btn, e) {
+  if (e) e.stopPropagation();
+  const wrap = btn && btn.closest(".crud-menu-wrap");
+  if (!wrap) return;
+  const wasOpen = wrap.classList.contains("open");
+  closeCrudMenus();
+  if (!wasOpen) {
+    wrap.classList.add("open");
+    const card = wrap.closest(".crud-card");
+    if (card) card.style.zIndex = "30";
+  }
+}
+
+document.addEventListener("click", (e) => {
+  if (!e.target.closest(".crud-menu-wrap")) closeCrudMenus();
+});
 
 let D = Store.get(),
   tab = "materi",
   edit = null,
+  sidebarMini = localStorage.getItem("fisika_sidebar_mini") === "1",
   isDirty = false;
 
 const $ = (s) => document.querySelector(s);
@@ -28,6 +55,7 @@ const save = () => {
 const TABS = [
   ["materi", "📚", "Materi"],
   ["quiz", "✏️", "Quiz"],
+  ["ujian", "🎓", "Ujian"],
   ["nilai", "🏆", "Nilai"],
   ["absen", "📋", "Absensi"],
   ["siswa", "👥", "Data Siswa"],
@@ -66,9 +94,12 @@ function switchTab(nextTab) {
   if (typeof A !== "undefined") A = null;
   if (typeof previewQuizState !== "undefined") previewQuizState = null;
   if (typeof showQuizSettings !== "undefined") showQuizSettings = false;
+  if (typeof shareQuizId !== "undefined") shareQuizId = null;
   if (typeof curNilaiQuizId !== "undefined") curNilaiQuizId = null;
   if (typeof curSiteView !== "undefined") curSiteView = null;
-  if (nextTab === "nilai" && typeof nilaiLoaded !== "undefined") nilaiLoaded = false;
+  if (nextTab === "nilai" && typeof loadNilai === "function" && typeof nilaiLoaded !== "undefined" && nilaiLoaded) {
+    setTimeout(() => loadNilai(true), 0);
+  }
 
   draw();
   closeSidebar();
@@ -225,22 +256,36 @@ function setupSidebarOutsideClose() {
   });
 }
 
+function toggleSidebarMini() {
+  sidebarMini = !sidebarMini;
+  try { localStorage.setItem("fisika_sidebar_mini", sidebarMini ? "1" : "0"); } catch (e) {}
+  const layout = document.querySelector(".admin-layout");
+  if (layout) layout.classList.toggle("is-sidebar-mini", sidebarMini);
+  const btn = document.getElementById("sidebar_mini_btn");
+  if (btn) btn.title = sidebarMini ? "Perlebar sidebar" : "Perkecil sidebar";
+}
+
 function renderAdmin() {
   setupUnsavedGuard();
   setupSidebarOutsideClose();
   $("#root").innerHTML = `
-    <div class="admin-layout">
+    <div class="admin-layout${sidebarMini ? " is-sidebar-mini" : ""}">
       <div id="sidebar_backdrop" onclick="closeSidebar()" style="display:none;position:fixed;inset:0;background:rgba(15,23,42,0.45);z-index:99"></div>
       <aside class="sidebar" id="sidebar" style="z-index:100">
         <div class="sidebar-header">
-          <img class="sidebar-logo" src="aset/YPKLOGO.png" alt="Logo">
-          <span class="sidebar-title">Panel Guru</span>
+          <div class="sidebar-brand">
+            <img class="sidebar-logo" src="aset/YPKLOGO.png" alt="Logo">
+            <span class="sidebar-title">Panel Guru</span>
+          </div>
+          <button type="button" id="sidebar_mini_btn" class="sidebar-collapse-btn" onclick="toggleSidebarMini()" title="${sidebarMini ? "Perlebar sidebar" : "Perkecil sidebar"}" aria-label="Toggle sidebar">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="3"/><line x1="9" y1="3" x2="9" y2="21"/></svg>
+          </button>
         </div>
         <nav class="sidebar-nav" id="sidenav"></nav>
-        <div style="padding:14px 20px 0;border-top:1px solid rgba(255,255,255,0.1);margin-top:12px;display:flex;flex-direction:column;gap:8px">
+        <div class="sidebar-footer">
           <span class="neon-cloud-badge" style="display:none;font-size:11.5px;padding:4px 8px"></span>
-          <a class="sidebar-back" href="index.html" onclick="return confirmBackToSite(event)" style="padding:0;border:none;margin:0">← Kembali ke website</a>
-          <button onclick="logoutGuru()" style="background:none;border:none;color:rgba(255,255,255,0.5);font:inherit;font-size:13px;font-weight:600;cursor:pointer;text-align:left;padding:0" onmouseover="this.style.color='#fff'" onmouseout="this.style.color='rgba(255,255,255,0.5)'">🚪 Keluar</button>
+          <a class="sidebar-back" href="index.html" onclick="return confirmBackToSite(event)" title="Halaman Siswa"><span class="sidebar-icon">🌐</span><span class="sidebar-label">Halaman Siswa</span></a>
+          <button type="button" class="sidebar-logout" onclick="logoutGuru()" title="Logout"><span class="sidebar-icon">🚪</span><span class="sidebar-label">Logout</span></button>
         </div>
       </aside>
       <div class="admin-main">
@@ -258,7 +303,7 @@ function draw() {
 
   $("#sidenav").innerHTML = TABS.map(
     (t) =>
-      `<button class="sidebar-item${tab === t[0] ? " active" : ""}" onclick="switchTab('${t[0]}')"><span class="sidebar-icon">${t[1]}</span>${t[2]}</button>`,
+      `<button class="sidebar-item${tab === t[0] ? " active" : ""}" onclick="switchTab('${t[0]}')" title="${t[2]}"><span class="sidebar-icon">${t[1]}</span><span class="sidebar-label">${t[2]}</span></button>`,
   ).join("");
   const curTab = TABS.find((t) => t[0] === tab);
   $("#topbar").innerHTML = `<div style="display:flex;align-items:center;gap:12px">
@@ -268,6 +313,7 @@ function draw() {
   $("#app").innerHTML = {
     materi: pMateri,
     quiz: pQuiz,
+    ujian: pUjian,
     nilai: pNilai,
     absen: pAbsen,
     siswa: pSiswa,

@@ -154,23 +154,30 @@ function pMateri() {
           ? `<img src="${esc(x.gambar)}" alt="" style="width:100%;height:100%;object-fit:cover;display:block">`
           : vis.svg;
         return `
-      <div class="crud-card" style="${isPub ? "" : "opacity:0.82"}">
-        <div style="display:flex;align-items:center;gap:14px;min-width:0;flex:1">
-          <div style="width:44px;height:44px;border-radius:12px;background:${vis.bg};color:${vis.color};display:flex;align-items:center;justify-content:center;overflow:hidden;flex-shrink:0" title="${esc(topikLabel)}">${thumb}</div>
+      <div class="crud-card has-thumb${isPub ? "" : " is-hidden-item"}" style="cursor:pointer" onclick="edit='${x.id}';draw()">
+        <div class="crud-thumb" style="background:${vis.bg};color:${vis.color}" title="${esc(topikLabel)}">${thumb}</div>
+        <div class="crud-card-main">
           <div class="crud-card-left">
             <h3 class="crud-card-title">${esc(x.judul || "Tanpa Judul")}</h3>
             <div class="crud-card-sub" style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:4px;font-size:12.5px">
-              <button type="button" onclick="toggleMateriPublish('${x.id}')" title="Klik untuk ubah status tampil" style="border:1px solid ${isPub ? "#bbf7d0" : "#fde68a"};cursor:pointer;display:inline-flex;align-items:center;gap:4px;padding:1px 8px;border-radius:999px;font:inherit;font-size:11.5px;font-weight:700;background:${isPub ? "#f0fdf4" : "#fffbeb"};color:${isPub ? "#15803d" : "#b45309"}">${isPub ? "● Tampil" : "○ Disembunyikan"}</button>
-              <span style="color:var(--text-muted);font-weight:600">· ${esc(topikLabel)}</span>
+              ${isPub ? "" : `<span style="padding:1px 7px;border-radius:999px;font-size:11px;font-weight:700;background:#fffbeb;color:#b45309;border:1px solid #fde68a">Disembunyikan</span><span>·</span>`}
+              <span style="color:var(--text-muted);font-weight:600">${esc(topikLabel)}</span>
               ${normalizeKelasLevel(x.kelas) !== "semua" ? `<span style="color:var(--text-muted)">· ${esc(formatKelasLevelLabel(x.kelas))}</span>` : ""}
               <span style="color:var(--text-muted)">· ${hitungWaktuBaca(x.isi)}</span>
               ${x.quizId && (D.quiz || []).some((q) => q.id === x.quizId) ? `<span style="color:var(--text-muted)">· Ada kuis</span>` : ""}
             </div>
           </div>
-        </div>
-        <div class="crud-actions">
-          <button class="crud-btn-icon" onclick="edit='${x.id}';draw()" title="Ubah">${ICON_EDIT}</button>
-          <button class="crud-btn-icon del" onclick="del('materi','${x.id}')" title="Hapus">${ICON_TRASH}</button>
+          <div class="crud-actions" onclick="event.stopPropagation()">
+            <div class="crud-menu-wrap">
+              <button type="button" class="crud-menu-btn" onclick="toggleCrudMenu(this,event)" title="Aksi" aria-label="Menu aksi">${ICON_MORE}</button>
+              <div class="crud-menu-pop">
+                <button type="button" class="crud-menu-item" onclick="closeCrudMenus();toggleMateriPublish('${x.id}')">${isPub ? "🙈 Sembunyikan" : "👁️ Tampilkan"}</button>
+                <button type="button" class="crud-menu-item" onclick="closeCrudMenus();copyMateriLink('${x.id}')">🔗 Bagikan Link</button>
+                <button type="button" class="crud-menu-item" onclick="closeCrudMenus();edit='${x.id}';draw()">✏️ Ubah</button>
+                <button type="button" class="crud-menu-item danger" onclick="closeCrudMenus();del('materi','${x.id}')">🗑️ Hapus</button>
+              </div>
+            </div>
+          </div>
         </div>
       </div>`;
       })
@@ -277,16 +284,16 @@ function pMateri() {
           <div style="margin-bottom:14px">
             <label style="margin-top:0">Gambar Sampul</label>
             <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
-              <div id="sampul_chip" style="display:${String(m.gambar || "").startsWith("data:") ? "inline-flex" : "none"};align-items:center;gap:8px;flex:1;min-width:180px;padding:6px 10px;background:var(--bg);border:1px solid var(--border);border-radius:10px;font-size:13px;font-weight:600;color:var(--text)">
+              <div id="sampul_chip" style="display:${String(m.gambar || "").startsWith("data:") ? "inline-flex" : "none"};align-items:center;gap:8px;flex:1;min-width:180px;height:44px;box-sizing:border-box;padding:0 12px;background:var(--bg);border:1px solid var(--border);border-radius:10px;font-size:13px;font-weight:600;color:var(--text)">
                 <img id="sampul_chip_img" src="${String(m.gambar || "").startsWith("data:") ? esc(m.gambar) : ""}" alt="" style="width:28px;height:28px;border-radius:6px;object-fit:cover">
                 <span>✓ Sampul terpasang</span>
               </div>
-              <input id="gambar_sampul" value="${esc(m.gambar || "")}" placeholder="Path (aset/...) atau URL gambar sampul..." style="flex:1;min-width:180px;display:${String(m.gambar || "").startsWith("data:") ? "none" : "block"}" oninput="refreshSampulUI();updateLivePreview()">
-              <label class="btn sm ghost" style="margin:0;cursor:pointer;display:inline-flex;align-items:center;gap:6px;padding:9px 12px">
+              <input id="gambar_sampul" value="${esc(m.gambar || "")}" placeholder="Path (aset/...) atau URL gambar sampul..." style="flex:1;min-width:180px;height:44px;box-sizing:border-box;display:${String(m.gambar || "").startsWith("data:") ? "none" : "block"}" oninput="refreshSampulUI();updateLivePreview()">
+              <label class="btn sm ghost" style="margin:0;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:6px;height:44px;box-sizing:border-box;padding:0 14px">
                 📁 Unggah
                 <input type="file" id="file_gambar_sampul" accept="image/*" hidden onchange="handleGambarUpload(this)">
               </label>
-              <button type="button" id="btn_hapus_sampul" class="btn sm ghost" onclick="hapusGambarSampul()" title="Hapus gambar sampul" style="color:var(--danger);display:${m.gambar ? "inline-flex" : "none"}">Hapus</button>
+              <button type="button" id="btn_hapus_sampul" class="btn sm ghost" onclick="hapusGambarSampul()" title="Hapus gambar sampul" style="color:var(--danger);height:44px;box-sizing:border-box;padding:0 14px;align-items:center;justify-content:center;display:${m.gambar ? "inline-flex" : "none"}">Hapus</button>
             </div>
           </div>
 
@@ -473,6 +480,15 @@ function setupQuillTooltips(toolbar) {
 function afterDraw() {
   if (tab === "materi" && edit) {
     initQuillMateri();
+  }
+}
+
+function copyMateriLink(id) {
+  const url = new URL(`index.html#materi/${id}`, location.href).href;
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(url).then(() => toast("Link materi disalin")).catch(() => prompt("Salin link materi:", url));
+  } else {
+    prompt("Salin link materi:", url);
   }
 }
 

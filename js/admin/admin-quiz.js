@@ -2,6 +2,8 @@
 let Q;
 let filterTopikQuiz = "Semua";
 let filterKelasQuiz = "semua";
+let filterTopikUjian = "Semua";
+let filterKelasUjian = "semua";
 let showQuizSettings = false;
 let activeSoalIdx = 0;
 let previewQuizState = null;
@@ -54,18 +56,43 @@ function getExternalQuizVisual(link) {
     };
 }
 
+function shareQuizFromList(id) {
+  const item = (D.quiz || []).find((x) => x.id === id);
+  if (!item) return;
+  if (item.tipe === "native") {
+    bukaModalBagikanKuis(id);
+  } else if (item.link) {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(item.link).then(() => toast("Link kuis disalin")).catch(() => prompt("Salin link kuis:", item.link));
+    } else {
+      prompt("Salin link kuis:", item.link);
+    }
+  }
+}
+
+function pUjian() {
+  return pQuiz();
+}
+
 function pQuiz() {
+  const isUjianTab = tab === "ujian";
+  const itemLabel = isUjianTab ? "Ujian" : "Quiz";
+  const itemNoun = isUjianTab ? "ujian" : "kuis";
+  const curTopik = isUjianTab ? filterTopikUjian : filterTopikQuiz;
+  const curKelas = isUjianTab ? filterKelasUjian : filterKelasQuiz;
+  const topikVar = isUjianTab ? "filterTopikUjian" : "filterTopikQuiz";
+  const kelasVar = isUjianTab ? "filterKelasUjian" : "filterKelasQuiz";
+
   if (!edit) {
     Q = null;
     showQuizSettings = false;
     previewQuizState = null;
-    shareQuizId = null;
     activeSoalIdx = 0;
-    const allList = [...(D.quiz || [])].reverse();
+    const allList = [...(D.quiz || [])].reverse().filter((x) => (isUjianTab ? !!x.examMode : !x.examMode));
     const list = allList.filter(
       (x) =>
-        (filterTopikQuiz === "Semua" || (x.topik || "Semua") === filterTopikQuiz) &&
-        (filterKelasQuiz === "semua" || normalizeKelasLevel(x.kelas) === filterKelasQuiz),
+        (curTopik === "Semua" || (x.topik || "Semua") === curTopik) &&
+        (curKelas === "semua" || normalizeKelasLevel(x.kelas) === curKelas),
     );
     const items = list
       .map((x) => {
@@ -85,55 +112,63 @@ function pQuiz() {
           esc(topikLabel),
           normalizeKelasLevel(x.kelas) !== "semua" ? esc(formatKelasLevelLabel(x.kelas)) : "",
           esc(tipeText),
-          x.examMode ? (x.linkOnly ? "Ujian (Link)" : "Ujian") : (x.linkOnly ? "Via Link" : ""),
+          !isUjianTab && x.linkOnly ? "Via Link" : "",
         ].filter(Boolean).join(" · ");
         return `
-      <div class="crud-card${x.examMode ? " is-exam" : ""}" style="${isPub ? "" : "opacity:0.82"}">
-        <div style="display:flex;align-items:center;gap:14px;min-width:0;flex:1">
-          <div style="width:44px;height:44px;border-radius:12px;background:${iconVis.bg};color:${iconVis.color};display:flex;align-items:center;justify-content:center;overflow:hidden;flex-shrink:0" title="${esc(extVis ? extVis.label : topikLabel)}">${thumbHtml}</div>
+      <div class="crud-card has-thumb${isPub ? "" : " is-hidden-item"}" style="cursor:pointer" onclick="edit='${x.id}';draw()">
+        <div class="crud-thumb" style="background:${iconVis.bg};color:${iconVis.color}" title="${esc(extVis ? extVis.label : topikLabel)}">${thumbHtml}</div>
+        <div class="crud-card-main">
           <div class="crud-card-left">
             <h3 class="crud-card-title">${esc(x.judul || "Tanpa Judul")}</h3>
             <div class="crud-card-sub" style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:4px;font-size:12.5px">
-              <button type="button" onclick="toggleQuizPublish('${x.id}')" title="Klik untuk ubah status tampil" style="border:1px solid ${isPub ? "#bbf7d0" : "#fde68a"};cursor:pointer;display:inline-flex;align-items:center;gap:4px;padding:1px 8px;border-radius:999px;font:inherit;font-size:11.5px;font-weight:700;background:${isPub ? "#f0fdf4" : "#fffbeb"};color:${isPub ? "#15803d" : "#b45309"}">${isPub ? "● Tampil" : "○ Disembunyikan"}</button>
-              <span style="color:var(--text-muted)">· ${metaParts}</span>
+              ${isPub ? "" : `<span style="padding:1px 7px;border-radius:999px;font-size:11px;font-weight:700;background:#fffbeb;color:#b45309;border:1px solid #fde68a">${isUjianTab ? "Ditutup" : "Disembunyikan"}</span><span>·</span>`}
+              <span style="color:var(--text-muted)">${metaParts}</span>
             </div>
           </div>
-        </div>
-        <div class="crud-actions">
-          <button class="crud-btn-icon" onclick="edit='${x.id}';draw()" title="Ubah">${ICON_EDIT}</button>
-          <button class="crud-btn-icon del" onclick="del('quiz','${x.id}')" title="Hapus">${ICON_TRASH}</button>
+          <div class="crud-actions" onclick="event.stopPropagation()">
+            <div class="crud-menu-wrap">
+              <button type="button" class="crud-menu-btn" onclick="toggleCrudMenu(this,event)" title="Aksi" aria-label="Menu aksi">${ICON_MORE}</button>
+              <div class="crud-menu-pop">
+                <button type="button" class="crud-menu-item" onclick="closeCrudMenus();toggleQuizPublish('${x.id}')">${isUjianTab ? (isPub ? "🔒 Tutup Akses" : "🔓 Buka Akses") : (isPub ? "🙈 Sembunyikan" : "👁️ Tampilkan")}</button>
+                <button type="button" class="crud-menu-item" onclick="closeCrudMenus();shareQuizFromList('${x.id}')">🔗 Bagikan</button>
+                <button type="button" class="crud-menu-item" onclick="closeCrudMenus();edit='${x.id}';draw()">✏️ Ubah</button>
+                <button type="button" class="crud-menu-item danger" onclick="closeCrudMenus();del('quiz','${x.id}')">🗑️ Hapus</button>
+              </div>
+            </div>
+          </div>
         </div>
       </div>`;
       })
       .join("");
 
     return `
-      ${filterTopikQuiz === "Semua"
-        ? renderBreadcrumb([{ label: "Quiz" }])
+      ${curTopik === "Semua"
+        ? renderBreadcrumb([{ label: itemLabel }])
         : renderBreadcrumb([
-            { label: "Quiz", onClick: "filterTopikQuiz='Semua';draw()" },
-            { label: filterTopikQuiz }
+            { label: itemLabel, onClick: `${topikVar}='Semua';draw()` },
+            { label: curTopik }
           ])
       }
       <div class="crud-header">
         <div style="display:flex;align-items:center;gap:12px;flex:1;flex-wrap:wrap">
           <div class="crud-search-wrap">
             ${ICON_SEARCH}
-            <input type="text" class="crud-search-input" placeholder="Cari kuis..." oninput="onCrudSearch(this.value)" />
+            <input type="text" class="crud-search-input" placeholder="Cari ${itemNoun}..." oninput="onCrudSearch(this.value)" />
           </div>
-          <select onchange="filterTopikQuiz=this.value;draw()" style="width:auto;padding:10px 14px;border-radius:12px;font-size:13.5px;font-weight:600;background:#fff;border:1.5px solid #e2e8f0;cursor:pointer">
-            <option value="Semua" ${filterTopikQuiz === "Semua" ? "selected" : ""}>Semua Topik</option>
-            ${TOPIK.map((t) => `<option value="${esc(t)}" ${filterTopikQuiz === t ? "selected" : ""}>${esc(t)}</option>`).join("")}
+          <select onchange="${topikVar}=this.value;draw()" style="width:auto;padding:10px 14px;border-radius:12px;font-size:13.5px;font-weight:600;background:#fff;border:1.5px solid #e2e8f0;cursor:pointer">
+            <option value="Semua" ${curTopik === "Semua" ? "selected" : ""}>Semua Topik</option>
+            ${TOPIK.map((t) => `<option value="${esc(t)}" ${curTopik === t ? "selected" : ""}>${esc(t)}</option>`).join("")}
           </select>
-          <select onchange="filterKelasQuiz=this.value;draw()" style="width:auto;padding:10px 14px;border-radius:12px;font-size:13.5px;font-weight:600;background:#fff;border:1.5px solid #e2e8f0;cursor:pointer">
-            ${KELAS_LEVEL_LIST.map((k) => `<option value="${esc(k.id)}" ${filterKelasQuiz === k.id ? "selected" : ""}>${esc(k.label)}</option>`).join("")}
+          <select onchange="${kelasVar}=this.value;draw()" style="width:auto;padding:10px 14px;border-radius:12px;font-size:13.5px;font-weight:600;background:#fff;border:1.5px solid #e2e8f0;cursor:pointer">
+            ${KELAS_LEVEL_LIST.map((k) => `<option value="${esc(k.id)}" ${curKelas === k.id ? "selected" : ""}>${esc(k.label)}</option>`).join("")}
           </select>
         </div>
         <button class="crud-btn-add" onclick="edit='new';draw()">${ICON_PLUS} Tambah</button>
       </div>
       <div class="crud-card-list">
-        ${items || `<div class="crud-empty">Belum ada kuis ${filterTopikQuiz !== "Semua" ? `pada topik <b>${esc(filterTopikQuiz)}</b>` : ""}. Klik tombol <b>+ Tambah</b> untuk membuat baru.</div>`}
+        ${items || `<div class="crud-empty">Belum ada ${itemNoun} ${curTopik !== "Semua" ? `pada topik <b>${esc(curTopik)}</b>` : ""}. Klik tombol <b>+ Tambah</b> untuk membuat baru.</div>`}
       </div>
+      ${renderQuizShareModal()}
     `;
   }
 
@@ -143,10 +178,12 @@ function pQuiz() {
       existing || {
         judul: "",
         deskripsi: "",
-        topik: filterTopikQuiz !== "Semua" ? filterTopikQuiz : "Umum",
-        kelas: filterKelasQuiz !== "semua" ? filterKelasQuiz : "semua",
+        topik: curTopik !== "Semua" ? curTopik : "Umum",
+        kelas: curKelas !== "semua" ? curKelas : "semua",
         tipe: "native",
         link: "",
+        examMode: isUjianTab,
+        linkOnly: isUjianTab,
         soal: [
           {
             q: "",
@@ -158,7 +195,12 @@ function pQuiz() {
       },
     );
     Q._for = edit;
-    Q.topik = Q.topik || (filterTopikQuiz !== "Semua" ? filterTopikQuiz : "Umum");
+    if (isUjianTab) {
+      Q.tipe = "native";
+      Q.examMode = true;
+      Q.linkOnly = true;
+    }
+    Q.topik = Q.topik || (curTopik !== "Semua" ? curTopik : "Umum");
     Q.kelas = typeof normalizeKelasLevel === "function" ? normalizeKelasLevel(Q.kelas) : (Q.kelas || "semua");
     Q.deskripsi = Q.deskripsi || "";
     if (Q.durasi === undefined) Q.durasi = 20;
@@ -206,15 +248,15 @@ function pQuiz() {
       : "";
 
   const crumbs = [
-    { label: "Quiz", onClick: "edit=null;draw()" },
+    { label: itemLabel, onClick: "edit=null;draw()" },
   ];
-  if (filterTopikQuiz !== "Semua") {
+  if (curTopik !== "Semua") {
     crumbs.push({
-      label: filterTopikQuiz,
+      label: curTopik,
       onClick: "edit=null;draw()",
     });
   }
-  crumbs.push({ label: edit === "new" ? "Tambah kuis" : "Edit kuis" });
+  crumbs.push({ label: edit === "new" ? `Tambah ${itemNoun}` : `Edit ${itemNoun}` });
 
   return `
     ${renderBreadcrumb(crumbs)}
@@ -224,8 +266,8 @@ function pQuiz() {
       <div class="qe-card qe-card-header">
         <div class="form-grid-2" style="margin-bottom:14px">
           <div>
-            <label style="margin-top:0">Judul kuis</label>
-            <input id="j" value="${esc(Q.judul)}" placeholder="Judul kuis">
+            <label style="margin-top:0">Judul ${itemNoun}</label>
+            <input id="j" value="${esc(Q.judul)}" placeholder="Judul ${itemNoun}">
           </div>
           <div>
             <label style="margin-top:0">Topik &amp; Kelas</label>
@@ -242,12 +284,12 @@ function pQuiz() {
                     `<option value="${esc(k.id)}" ${normalizeKelasLevel(Q.kelas) === k.id ? "selected" : ""}>${esc(k.label)}</option>`,
                 ).join("")}
               </select>
-              <button type="button" class="qe-btn-settings" onclick="sync();showQuizSettings=true;draw()">Setelan kuis</button>
+              <button type="button" class="qe-btn-settings" onclick="sync();showQuizSettings=true;draw()">Setelan ${itemNoun}</button>
             </div>
           </div>
         </div>
         <label>Deskripsi</label>
-        <textarea id="desc" rows="3" placeholder="Deskripsi kuis" style="min-height:80px">${esc(Q.deskripsi)}</textarea>
+        <textarea id="desc" rows="3" placeholder="Deskripsi ${itemNoun}" style="min-height:80px">${esc(Q.deskripsi)}</textarea>
       </div>
 
       <!-- Soal Cards -->
@@ -284,13 +326,13 @@ function pQuiz() {
         }
         <div class="absen-sidebar-actions">
           <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 12px;background:var(--bg);border:1px solid var(--border);border-radius:10px;margin-bottom:4px">
-            <span style="font-size:13px;font-weight:700;color:var(--text)">Tampilkan ke Siswa</span>
+            <span style="font-size:13px;font-weight:700;color:var(--text)">${isUjianTab ? "Buka Akses Ujian" : "Tampilkan ke Siswa"}</span>
             <label class="qe-switch">
               <input type="checkbox" id="quiz_published" ${Q.published !== false ? "checked" : ""} onchange="Q.published=this.checked">
               <span class="qe-slider"></span>
             </label>
           </div>
-          <button type="button" class="qe-btn-save" style="width:100%;text-align:center" onclick="sQ()">Simpan kuis</button>
+          <button type="button" class="qe-btn-save" style="width:100%;text-align:center" onclick="sQ()">Simpan ${itemNoun}</button>
           <button type="button" class="qe-btn-outline" style="width:100%;text-align:center" onclick="pratinjauKuis()">Pratinjau</button>
           ${Q.id && Q.tipe === "native" ? `<button type="button" class="qe-btn-outline" style="width:100%;text-align:center" onclick="bukaModalBagikanKuis('${Q.id}')">Bagikan</button>` : ""}
           <button type="button" class="btn ghost" style="width:100%;text-align:center" onclick="batalEditKuis()">Batal</button>
@@ -308,17 +350,14 @@ function pQuiz() {
 function onToggleExamMode(checked) {
   if (!Q) return;
   Q.examMode = !!checked;
+  Q.linkOnly = !!checked;
   const info = document.getElementById("exam_mode_info");
   if (info) info.style.display = Q.examMode ? "block" : "none";
-  if (Q.examMode) {
-    Q.linkOnly = true;
-    const lo = document.getElementById("set_link_only");
-    if (lo) lo.checked = true;
-  }
 }
 
 function renderQuizSettingsModal() {
   if (!showQuizSettings) return "";
+  const isUjianTab = tab === "ujian";
 
   const durasiOptions = [
     { v: 0, l: "Tanpa batas waktu" },
@@ -336,11 +375,12 @@ function renderQuizSettingsModal() {
     <div class="qe-modal-backdrop" onclick="if(event.target === this){showQuizSettings=false;sync();draw();}">
       <div class="qe-modal-box">
         <div class="qe-modal-header">
-          <h3 class="qe-modal-title">Setelan kuis</h3>
+          <h3 class="qe-modal-title">${isUjianTab ? "Setelan ujian" : "Setelan kuis"}</h3>
           <button type="button" class="qe-modal-close" onclick="showQuizSettings=false;sync();draw()" title="Tutup">✕</button>
         </div>
 
         <div class="qe-modal-body">
+          ${isUjianTab ? "" : `
           <div style="margin-bottom:14px">
             <label style="margin-top:0">Jenis kuis</label>
             <select id="set_tipe" onchange="sync();draw()">
@@ -351,10 +391,10 @@ function renderQuizSettingsModal() {
                 )
                 .join("")}
             </select>
-          </div>
+          </div>`}
 
           ${
-            Q.tipe !== "native"
+            !isUjianTab && Q.tipe !== "native"
               ? `<div style="margin-bottom:14px">
                   <label style="margin-top:0">Link kuis</label>
                   <input id="set_link" value="${esc(Q.link)}" placeholder="https://">
@@ -387,46 +427,26 @@ function renderQuizSettingsModal() {
                   </label>
                 </div>
 
+                ${isUjianTab ? `
+                <div id="exam_mode_info" style="margin:8px 0 4px;padding:10px 12px;border-radius:10px;background:#f8fafc;border:1px solid var(--border);font-size:12px;line-height:1.55;color:var(--text-muted)">
+                  <div style="font-weight:700;color:var(--text);margin-bottom:4px">Aturan Mode Ujian yang aktif:</div>
+                  <ul style="margin:0;padding-left:16px">
+                    <li>Kunci jawaban &amp; pembahasan ditahan sampai seluruh soal dikumpulkan.</li>
+                    <li>Teks soal dikunci agar tidak bisa disalin siswa.</li>
+                    <li>Aktivitas keluar/pindah tab otomatis tercatat di menu <b>Nilai</b>.</li>
+                    <li>Siswa bisa mengecek &amp; mengganti jawaban sebelum dikumpulkan.</li>
+                    <li>Nilai, pembahasan, dan tombol ulangi kuis disembunyikan setelah selesai.</li>
+                    <li>Hanya bisa diakses lewat link/QR (disembunyikan dari beranda &amp; daftar kuis).</li>
+                  </ul>
+                </div>` : `
                 <div class="qe-toggle-row">
                   <span class="qe-toggle-label">Tampilkan hasil</span>
                   <label class="qe-switch">
                     <input type="checkbox" id="set_tampilkan_hasil" ${(Q.tampilkanHasil ?? true) ? "checked" : ""}>
                     <span class="qe-slider"></span>
                   </label>
-                </div>
-
-                <div class="qe-toggle-row">
-                  <div>
-                    <div class="qe-toggle-label">Mode Ujian</div>
-                    <div style="font-size:11.5px;color:var(--text-muted)">Aktifkan aturan khusus untuk ulangan/ujian</div>
-                  </div>
-                  <label class="qe-switch">
-                    <input type="checkbox" id="set_exam_mode" ${Q.examMode ? "checked" : ""} onchange="onToggleExamMode(this.checked)">
-                    <span class="qe-slider"></span>
-                  </label>
-                </div>
-
-                <div id="exam_mode_info" style="display:${Q.examMode ? "block" : "none"};margin:-2px 0 12px;padding:10px 12px;border-radius:10px;background:#f8fafc;border:1px solid var(--border);font-size:12px;line-height:1.55;color:var(--text-muted)">
-                  <div style="font-weight:700;color:var(--text);margin-bottom:4px">Yang aktif saat Mode Ujian menyala:</div>
-                  <ul style="margin:0;padding-left:16px">
-                    <li>Kunci jawaban &amp; pembahasan ditahan sampai seluruh soal dikumpulkan.</li>
-                    <li>Teks soal dikunci agar tidak bisa disalin siswa.</li>
-                    <li>Aktivitas keluar/pindah tab otomatis tercatat di menu <b>Nilai</b>.</li>
-                    <li>Siswa bisa mengecek &amp; mengganti jawaban sebelum dikumpulkan.</li>
-                  </ul>
-                </div>`
+                </div>`}`
           }
-
-          <div class="qe-toggle-row">
-            <div>
-              <div class="qe-toggle-label">Hanya akses via link</div>
-              <div style="font-size:11.5px;color:var(--text-muted)">Sembunyikan dari beranda &amp; daftar kuis siswa</div>
-            </div>
-            <label class="qe-switch">
-              <input type="checkbox" id="set_link_only" ${Q.linkOnly ? "checked" : ""}>
-              <span class="qe-slider"></span>
-            </label>
-          </div>
         </div>
 
         <button type="button" class="qe-modal-btn-submit" onclick="showQuizSettings=false;sync();draw()">Selesai</button>
@@ -463,10 +483,10 @@ function renderSoalCard(s, n) {
       </div>
       <button type="button" class="qe-btn-add-opt" onclick="tambahOpsi(${n})">+ Tambah opsi</button>
 
-      <div style="margin-top:12px">
+      ${tab === "ujian" ? "" : `<div style="margin-top:12px">
         <label>Pembahasan</label>
         <input data-n="${n}" data-f="e" value="${esc(s.e || "")}" placeholder="Opsional">
-      </div>
+      </div>`}
     </div>
   `;
 }
@@ -813,8 +833,9 @@ function downloadQuizQR() {
   ctx.fillRect(0, 0, out.width, out.height);
   ctx.drawImage(source, pad, pad, size, size);
 
+  const targetQuiz = (Q && Q.id === shareQuizId) ? Q : (D.quiz || []).find((x) => x.id === shareQuizId);
   const a = document.createElement("a");
-  const slug = String((Q && Q.judul) || "kuis")
+  const slug = String((targetQuiz && targetQuiz.judul) || "kuis")
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-|-$/g, "")
@@ -826,18 +847,20 @@ function downloadQuizQR() {
 }
 
 function renderQuizShareModal() {
-  if (!shareQuizId || !Q) return "";
+  const targetQuiz = (Q && Q.id === shareQuizId) ? Q : (D.quiz || []).find((x) => x.id === shareQuizId);
+  if (!shareQuizId || !targetQuiz) return "";
   const url = getQuizShareUrl(shareQuizId);
   const safeId = esc(shareQuizId).replace(/'/g, "\'");
+  const modalTitle = targetQuiz.examMode ? "Bagikan Ujian" : "Bagikan Kuis";
   return `
     <div id="qe_share_modal" class="qe-modal-backdrop" onclick="if(event.target === this) tutupModalBagikanKuis()">
       <div class="qe-modal-box" style="max-width:440px">
         <div class="qe-modal-header">
-          <h3 class="qe-modal-title">Bagikan Kuis</h3>
+          <h3 class="qe-modal-title">${modalTitle}</h3>
           <button type="button" class="qe-modal-close" onclick="tutupModalBagikanKuis()" title="Tutup">✕</button>
         </div>
         <div style="text-align:center">
-          <div style="font-size:14px;font-weight:700;color:var(--text);margin-bottom:14px">${esc(Q.judul || "Kuis Tanpa Judul")}</div>
+          <div style="font-size:14px;font-weight:700;color:var(--text);margin-bottom:14px">${esc(targetQuiz.judul || "Kuis Tanpa Judul")}</div>
           <div style="display:inline-flex;padding:16px;background:#ffffff;border:1.5px solid var(--border);border-radius:16px;box-shadow:var(--shadow-card);margin-bottom:12px">
             <div id="qe_share_qr" style="width:210px;height:210px;display:flex;align-items:center;justify-content:center"></div>
           </div>
@@ -878,8 +901,10 @@ function sync() {
   if ($("#set_acak_soal")) Q.acakSoal = $("#set_acak_soal").checked;
   if ($("#set_acak_opsi")) Q.acakOpsi = $("#set_acak_opsi").checked;
   if ($("#set_tampilkan_hasil")) Q.tampilkanHasil = $("#set_tampilkan_hasil").checked;
-  if ($("#set_exam_mode")) Q.examMode = $("#set_exam_mode").checked;
-  if ($("#set_link_only")) Q.linkOnly = $("#set_link_only").checked;
+  if ($("#set_exam_mode")) {
+    Q.examMode = $("#set_exam_mode").checked;
+    Q.linkOnly = Q.examMode;
+  }
 
   document.querySelectorAll("[data-n]").forEach((e) => {
     const s = Q.soal[+e.dataset.n];
@@ -912,7 +937,7 @@ function toggleQuizPublish(id) {
   q.published = q.published === false;
   save();
   draw();
-  toast(q.published ? "Kuis ditampilkan" : "Kuis disembunyikan");
+  toast(q.examMode ? (q.published ? "Akses ujian dibuka" : "Akses ujian ditutup") : (q.published ? "Kuis ditampilkan" : "Kuis disembunyikan"));
 }
 
 function sQ(publishState) {
@@ -948,7 +973,9 @@ function sQ(publishState) {
   o.tampilkanHasil = Q.tampilkanHasil !== undefined ? Q.tampilkanHasil : true;
   o.createdAt = Q.createdAt || existing?.createdAt || now;
   o.updatedAt = now;
-  if (o.tipe !== "native") { o.soal = []; o.examMode = false; }
+  o.examMode = tab === "ujian";
+  o.linkOnly = o.examMode;
+  if (o.tipe !== "native") { o.soal = []; o.examMode = false; o.linkOnly = false; }
 
   up(D.quiz, o);
   Q = null;
@@ -957,7 +984,7 @@ function sQ(publishState) {
   previewQuizState = null;
   save();
   draw();
-  toast("Kuis berhasil disimpan!");
+  toast(o.examMode ? "Ujian berhasil disimpan!" : "Kuis berhasil disimpan!");
 }
 
 /* ===================================================
@@ -968,6 +995,7 @@ let nilaiLoading = false;
 let nilaiLoaded = false;
 let curNilaiQuizId = null;
 let filterNilaiKelas = "Semua";
+let filterNilaiJenis = "quiz"; // "quiz" | "ujian" | "all"
 let nilaiViewMode = "best"; // "best" | "all"
 let nilaiSort = "recent";   // "recent" | "score" | "name"
 let nilaiSearch = "";
@@ -1112,17 +1140,22 @@ function pNilai() {
     .reverse()
     .filter((q) => q.tipe === "native")
     .forEach((q) => {
-      quizMeta.set(q.id, { id: q.id, judul: q.judul || "Tanpa Judul", topik: q.topik || "Umum" });
+      quizMeta.set(q.id, { id: q.id, judul: q.judul || "Tanpa Judul", topik: q.topik || "Umum", examMode: !!q.examMode });
     });
   (nilaiRows || []).forEach((r) => {
     if (r.quiz_id && !quizMeta.has(r.quiz_id)) {
-      quizMeta.set(r.quiz_id, { id: r.quiz_id, judul: r.quiz_judul || r.quiz_id, topik: "Umum" });
+      quizMeta.set(r.quiz_id, { id: r.quiz_id, judul: r.quiz_judul || r.quiz_id, topik: "Umum", examMode: false });
     }
   });
 
   /* LEVEL 1: Pilih Kuis */
   if (!curNilaiQuizId) {
-    const quizCards = [...quizMeta.values()]
+    const filteredMeta = [...quizMeta.values()].filter((q) => {
+      if (filterNilaiJenis === "quiz") return !q.examMode;
+      if (filterNilaiJenis === "ujian") return !!q.examMode;
+      return true;
+    });
+    const quizCards = filteredMeta
       .map((q) => {
         const rows = (nilaiRows || []).filter((r) => r.quiz_id === q.id);
         const uniqueStudents = new Set(
@@ -1138,30 +1171,49 @@ function pNilai() {
           : vis.svg;
 
         return `
-          <div class="crud-card" style="cursor:pointer" onclick="openNilaiQuiz('${safeId}')">
-            <div style="display:flex;align-items:center;gap:14px;min-width:0;flex:1">
-              <div style="width:44px;height:44px;border-radius:12px;background:${vis.bg};color:${vis.color};display:flex;align-items:center;justify-content:center;overflow:hidden;flex-shrink:0">${thumbHtml}</div>
+          <div class="crud-card has-thumb" style="cursor:pointer" onclick="openNilaiQuiz('${safeId}')">
+            <div class="crud-thumb" style="background:${vis.bg};color:${vis.color}">${thumbHtml}</div>
+            <div class="crud-card-main">
               <div class="crud-card-left">
                 <h3 class="crud-card-title">${esc(q.judul)}</h3>
                 <div class="crud-card-sub" style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:4px;font-size:12.5px;color:var(--text-muted)">
+                  ${filterNilaiJenis === "all" ? `<span style="padding:1px 7px;border-radius:999px;font-size:11px;font-weight:700;background:${q.examMode ? "#eff6ff" : "#f1f5f9"};color:${q.examMode ? "#1d4ed8" : "#475569"};border:1px solid ${q.examMode ? "#bfdbfe" : "#e2e8f0"}">${q.examMode ? "Ujian" : "Quiz"}</span>` : ""}
                   <span style="font-weight:600">${esc(q.topik)}</span>
                   <span>· ${rows.length ? `${uniqueStudents} siswa · ${rows.length} percobaan` : "Belum ada nilai masuk"}</span>
                 </div>
               </div>
-            </div>
-            <div class="crud-actions">
-              <button type="button" class="btn sm ghost" onclick="event.stopPropagation();openNilaiQuiz('${safeId}')">Lihat Nilai →</button>
+              <div class="crud-actions" onclick="event.stopPropagation()">
+                <button type="button" class="btn sm ghost" onclick="event.stopPropagation();openNilaiQuiz('${safeId}')">Lihat Nilai →</button>
+              </div>
             </div>
           </div>`;
       })
       .join("");
 
+    const searchPh = filterNilaiJenis === "ujian"
+      ? "Cari judul ujian..."
+      : filterNilaiJenis === "all"
+        ? "Cari judul kuis atau ujian..."
+        : "Cari judul kuis...";
+    const emptyMsg = filterNilaiJenis === "ujian"
+      ? "Belum ada ujian. Buat ujian terlebih dahulu di menu <b>Ujian</b>."
+      : filterNilaiJenis === "all"
+        ? "Belum ada kuis atau ujian."
+        : "Belum ada kuis. Buat kuis terlebih dahulu di menu <b>Quiz</b>.";
+
     return `
       ${renderBreadcrumb([{ label: "Nilai" }])}
       <div class="crud-header">
-        <div class="crud-search-wrap">
-          ${ICON_SEARCH}
-          <input type="text" class="crud-search-input" placeholder="Cari judul kuis..." oninput="onCrudSearch(this.value)" />
+        <div style="display:flex;align-items:center;gap:12px;flex:1;flex-wrap:wrap">
+          <div class="crud-search-wrap">
+            ${ICON_SEARCH}
+            <input type="text" class="crud-search-input" placeholder="${searchPh}" oninput="onCrudSearch(this.value)" />
+          </div>
+          <select onchange="filterNilaiJenis=this.value;draw()" style="width:auto;padding:10px 14px;border-radius:12px;font-size:13.5px;font-weight:600;background:#fff;border:1.5px solid #e2e8f0;cursor:pointer">
+            <option value="quiz" ${filterNilaiJenis === "quiz" ? "selected" : ""}>Quiz</option>
+            <option value="ujian" ${filterNilaiJenis === "ujian" ? "selected" : ""}>Ujian</option>
+            <option value="all" ${filterNilaiJenis === "all" ? "selected" : ""}>Semua Jenis</option>
+          </select>
         </div>
         <button type="button" class="btn ghost" style="padding:10px 14px;font-size:13.5px;border-radius:12px" onclick="loadNilai(true)">${nilaiLoading ? "Memuat..." : "↻ Muat Ulang"}</button>
       </div>
@@ -1169,7 +1221,7 @@ function pNilai() {
         ${
           nilaiLoading && !nilaiLoaded
             ? `<div class="crud-empty">Memuat data nilai dari database...</div>`
-            : quizCards || `<div class="crud-empty">Belum ada kuis. Buat kuis terlebih dahulu di menu <b>Quiz</b>.</div>`
+            : quizCards || `<div class="crud-empty">${emptyMsg}</div>`
         }
       </div>
     `;

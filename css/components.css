@@ -350,6 +350,14 @@
 
 .crud-search-input::placeholder { color: var(--text-placeholder); }
 
+.crud-search-input,
+.crud-header select,
+.crud-header .btn,
+.crud-btn-add {
+  height: 44px;
+  box-sizing: border-box;
+}
+
 
 
 .crud-title {
@@ -397,6 +405,149 @@
 }
 
 
+
+.crud-card.has-thumb {
+  padding: 0;
+  overflow: visible;
+  align-items: stretch;
+  gap: 0;
+  min-height: 92px;
+  position: relative;
+}
+
+.crud-thumb {
+  width: 96px;
+  align-self: stretch;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  flex-shrink: 0;
+  border-radius: calc(var(--radius) - 1px) 0 0 calc(var(--radius) - 1px);
+}
+
+.crud-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.crud-thumb svg {
+  width: 28px;
+  height: 28px;
+}
+
+.crud-card-main {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex: 1;
+  min-width: 0;
+  padding: 18px 22px;
+}
+
+@media (min-width: 769px) {
+  .crud-card.has-thumb .crud-card-left {
+    min-width: 0;
+  }
+
+  .crud-card.has-thumb .crud-card-title {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .crud-card.has-thumb .crud-card-sub {
+    flex-wrap: nowrap !important;
+    white-space: nowrap;
+    overflow: hidden;
+    font-size: 12px !important;
+    gap: 5px !important;
+    margin-top: 6px !important;
+  }
+}
+
+.crud-menu-wrap {
+  position: relative;
+  flex-shrink: 0;
+}
+
+.crud-menu-btn {
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  border: 0;
+  background: transparent;
+  color: var(--text-muted);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background var(--ease), color var(--ease);
+}
+
+.crud-menu-btn:hover,
+.crud-menu-wrap.open .crud-menu-btn {
+  background: var(--bg);
+  color: var(--text);
+}
+
+.crud-menu-pop {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 6px);
+  min-width: 156px;
+  background: #ffffff;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  box-shadow: 0 10px 28px rgba(15, 23, 42, 0.14);
+  padding: 6px;
+  z-index: 60;
+  display: none;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.crud-card.is-hidden-item .crud-thumb,
+.crud-card.is-hidden-item .crud-card-left {
+  opacity: 0.75;
+}
+
+.crud-menu-wrap.open .crud-menu-pop {
+  display: flex;
+}
+
+.crud-menu-item {
+  width: 100%;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  padding: 8px 10px;
+  border-radius: 8px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+  text-align: left;
+  transition: background var(--ease), color var(--ease);
+}
+
+.crud-menu-item:hover {
+  background: var(--bg);
+}
+
+.crud-menu-item.danger {
+  color: #dc2626;
+}
+
+.crud-menu-item.danger:hover {
+  background: #fef2f2;
+}
 
 .crud-card.is-exam {
 
@@ -679,13 +830,20 @@
 
 
 .qe-btn-settings {
-
-  padding: 10px 18px;
-
+  padding: 0 18px;
+  height: 44px;
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   white-space: nowrap;
-
   flex-shrink: 0;
+}
 
+.qe-card-header input:not([type="checkbox"]):not([type="radio"]),
+.qe-card-header select {
+  height: 44px;
+  box-sizing: border-box;
 }
 
 
@@ -1674,15 +1832,24 @@
 
   .crud-search-wrap { max-width: 100%; min-width: 0; }
 
-  .crud-search-input { padding: 8px 12px 8px 36px; font-size: 13.5px; }
+  .crud-search-input { height: 38px; padding: 0 12px 0 36px; font-size: 13.5px; }
+
+  .crud-header select,
+  .crud-header .btn { height: 38px; }
 
   .crud-search-icon { left: 11px; }
 
-  .crud-btn-add { justify-content: center; padding: 9px 16px; font-size: 13.5px; }
+  .crud-btn-add { height: 38px; justify-content: center; padding: 0 16px; font-size: 13.5px; }
 
   .crud-card-list { gap: 10px; }
 
   .crud-card { flex-direction: column; align-items: flex-start; padding: 13px 14px; gap: 10px; border-radius: 12px; }
+
+  .crud-card.has-thumb { flex-direction: row; align-items: stretch; padding: 0; gap: 0; min-height: 76px; }
+
+  .crud-thumb { width: 72px; border-radius: 11px 0 0 11px; }
+
+  .crud-card-main { flex-direction: column; align-items: flex-start; padding: 12px 14px; gap: 10px; }
 
   .crud-card-title { font-size: 14.5px; }
 

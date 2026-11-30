@@ -34,9 +34,18 @@ function setNav(k) {
     });
 }
 
+function setExamFocus(on) {
+    document.body.classList.toggle('exam-focus', !!on);
+    const hdr = document.querySelector('header.top');
+    if (hdr) hdr.style.display = on ? 'none' : '';
+}
+
 function route() {
     clearQuizTimer();
+    closeExamWarnModal();
+    closeExamNavModal();
     run = null;
+    setExamFocus(false);
     D = Store.get();
     const currentHash = location.hash || '#home';
     const [k = 'home', id] = currentHash.slice(1).split('/');
@@ -50,9 +59,10 @@ function route() {
         navStack.push(currentHash);
     }
 
+    if (typeof stopSimLoop === 'function') stopSimLoop();
     setNav(page);
     scrollTo(0, 0);
-    ({ home, materi, quiz }[page] || home)(id);
+    ({ home, materi, quiz, simulasi }[page] || home)(id);
 }
 
 function goBack() {
@@ -62,7 +72,7 @@ function goBack() {
         return;
     }
     const [k = 'home'] = (location.hash || '#home').slice(1).split('/');
-    location.hash = k === 'materi' ? '#materi' : (k === 'quiz' ? '#quiz' : '#home');
+    location.hash = k === 'materi' ? '#materi' : (k === 'quiz' ? '#quiz' : (k === 'simulasi' ? '#simulasi' : '#home'));
 }
 
 /* -------------------------
@@ -180,18 +190,16 @@ function cards(l, t, emptyMsg) {
         const soalCount = isNative && Array.isArray(x.soal) ? x.soal.length : 0;
         const estMenit = x.durasi !== undefined ? (x.durasi || 'Bebas') : Math.max(5, Math.round(soalCount * 1.5));
         const extVis = !isNative ? getExternalQuizVisual(x.link) : null;
-        const topicIcon = isNative ? getQuizTopicIcon(x.topik) : extVis;
-        const boxBg = isNative ? topicIcon.bg : extVis.bg;
-
         const linkedMateri = (D.materi || []).find(m => m.quizId === x.id && m.gambar && String(m.gambar).trim());
-        const bgLayer = linkedMateri
-            ? `<div class="quiz-bg-layer">
-                   <img src="${esc(String(linkedMateri.gambar).trim())}" alt="" loading="lazy" />
-                   <div class="quiz-bg-fade"></div>
-               </div>`
-            : `<div class="quiz-bg-layer is-pastel" style="--qb-bg:${boxBg}">
-                   <div class="quiz-bg-fade"></div>
-               </div>`;
+        const art = getMateriArt({
+            topik: x.topik || (linkedMateri && linkedMateri.topik) || 'umum',
+            gambar: linkedMateri ? String(linkedMateri.gambar).trim() : ''
+        });
+
+        const topikId = typeof normalizeTopik === 'function' ? normalizeTopik(x.topik) : (x.topik || '');
+        const topikLabel = (typeof TOPIK_MAP !== 'undefined' && TOPIK_MAP[topikId]) ? TOPIK_MAP[topikId] : '';
+        const kelasLabel = x.kelas && x.kelas !== 'Semua' ? `Kelas ${x.kelas}` : '';
+        const metaTop = [kelasLabel, topikLabel].filter(Boolean).join(' · ');
 
         const metaLeft = isNative
             ? `📝 ${soalCount} soal · ${estMenit === 'Bebas' ? 'Tanpa batas' : estMenit + ' menit'}`
@@ -200,8 +208,11 @@ function cards(l, t, emptyMsg) {
         const startLabel = isNative ? 'Kerjakan →' : 'Buka ↗';
 
         return `<div class="card card-quiz clickable" onclick="${handler}">
-            ${bgLayer}
+            <div class="art art-${art.topik}${art.isDefault ? ' default' : ''}">
+                <img src="${esc(art.src)}" alt="${esc(x.judul)}" class="${art.isDefault ? 'is-default' : 'is-custom'}" loading="lazy" />
+            </div>
             <div class="quiz-card-inner">
+                ${metaTop ? `<div class="quiz-card-meta">${esc(metaTop)}</div>` : ''}
                 <h3 class="quiz-card-title">${esc(x.judul)}</h3>
                 <div class="quiz-card-foot-row">
                     <span class="quiz-foot-meta">${esc(metaLeft)}</span>
@@ -216,6 +227,7 @@ function cards(l, t, emptyMsg) {
    FILTER & PENCARIAN SISWA
 ------------------------- */
 const isPublishedItem = x => !!(x && x.published !== false);
+const isLinkOnlyQuiz = x => !!(x && (x.linkOnly || x.examMode));
 
 function getFilteredMateri() {
     const q = qMateri.toLowerCase().trim();
@@ -243,7 +255,7 @@ function updateMateriList() {
 function getFilteredQuiz() {
     const q = qQuiz.toLowerCase().trim();
     return (D.quiz || []).filter(x => {
-        if (!isPublishedItem(x) || x.linkOnly) return false;
+        if (!isPublishedItem(x) || isLinkOnlyQuiz(x)) return false;
         if (typeof matchKelasFilter === 'function' && !matchKelasFilter(x.kelas, fKelasSiswa)) return false;
         const topik = x.topik || 'Umum';
         if (fTopikQuiz !== 'Semua' && topik !== fTopikQuiz) return false;
@@ -279,7 +291,7 @@ function home() {
     const quizWithCover = [...(D.quiz || [])]
         .reverse()
         .filter(q =>
-            isPublishedItem(q) && !q.linkOnly && (
+            isPublishedItem(q) && !isLinkOnlyQuiz(q) && (
                 (q.gambar && String(q.gambar).trim()) ||
                 (D.materi || []).some(x => isPublishedItem(x) && x.quizId === q.id && x.gambar && String(x.gambar).trim())
             )
@@ -354,7 +366,7 @@ function materi(id) {
         ? `<img src="${esc(coverUrl)}" alt="${esc(m.judul)}" style="width:100%;max-height:340px;object-fit:cover;border-radius:12px;margin:0 0 22px;display:block">`
         : '';
 
-    const linkedQuiz = m.quizId ? (D.quiz || []).find(q => q.id === m.quizId && isPublishedItem(q) && !q.linkOnly) : null;
+    const linkedQuiz = m.quizId ? (D.quiz || []).find(q => q.id === m.quizId && isPublishedItem(q) && !isLinkOnlyQuiz(q)) : null;
     let quizEmbedHtml = '';
     if (linkedQuiz) {
         const isNative = linkedQuiz.tipe === 'native';
@@ -441,6 +453,7 @@ function quiz(id) {
         return;
     }
 
+    setExamFocus(!!q.examMode);
     quizIntro(q);
 }
 
@@ -505,7 +518,7 @@ function quizIntro(q) {
     const durasiMenit = getQuizDurasiMenit(q);
     const durasiText = durasiMenit === 0
         ? 'Tanpa batas waktu'
-        : `Batas waktu ${durasiMenit} menit`;
+        : `${durasiMenit} menit`;
     const klsOrder = k => {
         const clean = String(k || '').replace(/^kelas\s+/i, '').trim();
         let ord = 4;
@@ -541,9 +554,9 @@ function quizIntro(q) {
 
     a.innerHTML = `
         <div class="content-wrapper">
-            <div class="read-topbar">
+            ${q.examMode ? '' : `<div class="read-topbar">
                 <a class="back" href="javascript:void(0)" onclick="goBack()">← Kembali</a>
-            </div>
+            </div>`}
             <div class="qbox qbox-intro">
                 ${introBgHtml}
                 <div class="quiz-intro-content">
@@ -551,25 +564,20 @@ function quizIntro(q) {
                 <p class="sub" style="margin-bottom:20px">${esc(q.deskripsi || 'Uji pemahaman fisikamu pada topik ini.')}</p>
 
                 <div class="quiz-intro-meta">
-                    <span class="quiz-intro-badge">📝 ${q.soal.length} Butir Soal</span>
+                    <span class="quiz-intro-badge">📝 ${q.soal.length} Soal</span>
                     <span class="quiz-intro-badge">⏱️ ${durasiText}</span>
                     <span class="quiz-intro-badge">${q.examMode ? '🔒 Mode Ujian' : '🎯 Mode Latihan'}</span>
                 </div>
 
+                ${q.examMode ? `
                 <div class="quiz-rules-box">
-                    <h4>📋 Petunjuk & Peraturan Kuis</h4>
+                    <h4>📋 Aturan Ujian</h4>
                     <ol class="quiz-rules-list">
-                        <li>Pilih kelas dan ketik nama lengkapmu terlebih dahulu sebelum memulai.</li>
-                        <li>Baca setiap soal dan pilih <strong>satu jawaban</strong> yang paling tepat.</li>
-                        ${q.examMode
-                            ? `<li>Kunci jawaban dan pembahasan ditahan selama ujian berlangsung; kamu bisa meninjau soal sebelum mengumpulkan.</li>
-                               <li>Dilarang menyalin soal atau berpindah tab—aktivitas keluar tab otomatis tercatat untuk guru.</li>`
-                            : `<li>Setelah memilih opsi, kunci jawaban dan pembahasan akan langsung muncul.</li>`
-                        }
-                        ${durasiMenit > 0 ? `<li>Batas waktu pengerjaan <strong>${durasiMenit} menit</strong>; jika waktu habis, jawaban otomatis dikumpulkan.</li>` : ''}
-                        <li>Skor akhir (0–100) otomatis tercatat untuk penilaian guru.</li>
+                        <li>Jawaban masih bisa dicek &amp; diubah sebelum dikumpulkan.</li>
+                        <li>Dilarang menyalin soal atau pindah tab (tercatat otomatis).</li>
+                        ${durasiMenit > 0 ? `<li>Jika waktu habis, jawaban otomatis dikumpulkan.</li>` : ''}
                     </ol>
-                </div>
+                </div>` : ''}
 
                 <div class="form-grid-2" style="margin-bottom:14px">
                     <div>
@@ -695,9 +703,11 @@ function step() {
 
     if (i >= q.soal.length) {
         clearQuizTimer();
+        closeExamWarnModal();
+        closeExamNavModal();
         const benar = run.ans.filter((v, k) => v === q.soal[k].a).length;
         const pct = Math.round((benar / q.soal.length) * 100);
-        const showScore = q.tampilkanHasil !== false;
+        const showScore = !run.examMode && q.tampilkanHasil !== false;
         const klsLabel = /^kelas\b/i.test(run.kelas) ? run.kelas : `Kelas ${run.kelas}`;
         const badge = run.timedOut
             ? '⏰ Waktu Habis'
@@ -718,9 +728,8 @@ function step() {
                         : `<p class="sub">Jawabanmu sudah diterima dan tercatat oleh guru.</p>`
                     }
                     <div class="row" style="justify-content:center;margin-top:22px;gap:10px">
-                        ${run.examMode && showScore ? `<button class="btn ghost" id="q_review_btn">Lihat Pembahasan</button>` : ''}
-                        <button class="btn" id="q_retry_btn">Ulangi Kuis</button>
-                        <a class="btn ghost" href="${q.linkOnly ? '#home' : '#quiz'}">Selesai</a>
+                        ${run.examMode ? '' : `<button class="btn" id="q_retry_btn">Ulangi Kuis</button>`}
+                        <a class="btn${run.examMode ? '' : ' ghost'}" href="${isLinkOnlyQuiz(q) ? '#home' : '#quiz'}">Selesai</a>
                     </div>
                 </div>
                 <div id="q_review_wrap" style="display:none;margin-top:18px"></div>
@@ -790,10 +799,6 @@ function step() {
     }).join('');
 
     const curPicked = run.ans[i];
-    const examWarnHtml = isExam && run.tabSwitches > 0
-        ? `<div class="exam-warn-banner" id="q_exam_warn">⚠️ Keluar dari halaman ujian terdeteksi (${run.tabSwitches}×) dan tercatat untuk guru.</div>`
-        : `<div class="exam-warn-banner" id="q_exam_warn" style="display:none"></div>`;
-
     const examNavHtml = isExam
         ? `<div class="quiz-fb-actions" style="justify-content:space-between;gap:10px;margin-top:18px">
                ${i > 0 ? `<button type="button" class="btn ghost" id="q_prev_btn">← Sebelumnya</button>` : `<span></span>`}
@@ -805,17 +810,28 @@ function step() {
     a.innerHTML = `
         <div class="content-wrapper">
             <div class="qbox qbox-enter${isExam ? ' exam-mode' : ''}">
+                ${isExam ? `
+                <div class="quiz-head" style="display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:8px">
+                    <span class="quiz-step-pill" style="white-space:nowrap;justify-self:start">Soal ${i + 1} / ${q.soal.length}</span>
+                    <div style="justify-self:center">
+                        ${run.endAt ? `<span id="q_timer" style="display:inline-flex;align-items:center;padding:4px 11px;border-radius:999px;background:var(--bg);border:1px solid var(--border);font-size:12.5px;font-weight:700;font-variant-numeric:tabular-nums;color:var(--text);white-space:nowrap">⏱ ${formatTimer((run.endAt - Date.now()) / 1000)}</span>` : ''}
+                    </div>
+                    <div style="justify-self:end">
+                        <button type="button" class="quiz-sound-btn" onclick="openExamNavModal()" style="display:inline-flex;align-items:center;gap:5px;white-space:nowrap" title="Navigasi Soal">
+                            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>
+                            <span>Navigasi</span>
+                        </button>
+                    </div>
+                </div>` : `
                 <div class="quiz-head" style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:nowrap">
                     <span class="quiz-step-pill" style="white-space:nowrap">Soal ${i + 1} / ${q.soal.length}</span>
                     <div class="quiz-live-stats" style="display:flex;align-items:center;gap:8px;margin-left:auto">
-                        ${!isExam && run.streak >= 2 ? `<span class="quiz-streak-pill" id="q_streak">🔥 ${run.streak}x Streak</span>` : `<span class="quiz-streak-pill" id="q_streak" style="display:none"></span>`}
-                        ${isExam ? `<span class="quiz-chip" style="background:#fef3c7;color:#92400e">🔒 Mode Ujian</span>` : ''}
+                        ${run.streak >= 2 ? `<span class="quiz-streak-pill" id="q_streak">🔥 ${run.streak}x Streak</span>` : `<span class="quiz-streak-pill" id="q_streak" style="display:none"></span>`}
                         ${run.endAt ? `<span id="q_timer" style="display:inline-flex;align-items:center;padding:4px 10px;border-radius:999px;background:var(--bg);border:1px solid var(--border);font-size:12.5px;font-weight:700;font-variant-numeric:tabular-nums;color:var(--text);white-space:nowrap">⏱ ${formatTimer((run.endAt - Date.now()) / 1000)}</span>` : ''}
-                        ${!isExam ? `<button type="button" class="quiz-sound-btn" id="q_sound_btn" style="white-space:nowrap" onclick="toggleQuizSound()">${quizSoundOn ? '🔊 Suara' : '🔇 Bisukan'}</button>` : ''}
+                        <button type="button" class="quiz-sound-btn" id="q_sound_btn" style="white-space:nowrap" onclick="toggleQuizSound()">${quizSoundOn ? '🔊 Suara' : '🔇 Bisukan'}</button>
                     </div>
-                </div>
-                ${examWarnHtml}
-                <div class="q-segs">${segs}</div>
+                </div>`}
+                ${isExam ? '' : `<div class="q-segs">${segs}</div>`}
                 <div class="quiz-question">${esc(s.q)}</div>
                 <div class="quiz-opts">
                     ${s.o.map((o, k) => `<button class="opt${isExam && curPicked === k ? ' picked' : ''}" data-k="${k}"><span class="opt-text">${esc(o)}</span><span class="opt-mark">${isExam && curPicked === k ? '●' : ''}</span></button>`).join('')}
@@ -830,12 +846,13 @@ function step() {
         if (prevBtn) prevBtn.onclick = () => { if (run.i > 0) { run.i--; step(); } };
         const nxBtn = document.getElementById('nx');
         if (nxBtn) nxBtn.onclick = () => {
-            if (run.ans[i] === undefined && i + 1 < q.soal.length) {
-                if (!confirm('Soal ini belum dijawab. Tetap lanjut ke soal berikutnya?')) return;
-            } else if (i + 1 >= q.soal.length) {
+            if (i + 1 >= q.soal.length) {
                 const belum = q.soal.filter((_, idx) => run.ans[idx] === undefined).length;
-                const msg = belum ? `Masih ada ${belum} soal belum dijawab. Yakin ingin mengumpulkan sekarang?` : 'Yakin ingin mengumpulkan semua jawaban?';
-                if (!confirm(msg)) return;
+                showExamSubmitModal(belum, () => {
+                    run.i++;
+                    step();
+                });
+                return;
             }
             run.i++;
             step();
@@ -846,11 +863,13 @@ function step() {
         b.onclick = () => {
             const k = +b.dataset.k;
             if (isExam) {
-                run.ans[i] = k;
+                const nextAns = run.ans[i] === k ? undefined : k;
+                run.ans[i] = nextAns;
                 a.querySelectorAll('.opt').forEach((x, j) => {
-                    x.classList.toggle('picked', j === k);
+                    const isPicked = nextAns === j;
+                    x.classList.toggle('picked', isPicked);
                     const mk = x.querySelector('.opt-mark');
-                    if (mk) mk.textContent = j === k ? '●' : '';
+                    if (mk) mk.textContent = isPicked ? '●' : '';
                 });
                 return;
             }
@@ -937,9 +956,10 @@ document.addEventListener('keydown', e => {
    BOOT
 ------------------------- */
 shell(null, [
-    ['Home',   '#home',   'home'],
-    ['Materi', '#materi', 'materi'],
-    ['Quiz',   '#quiz',   'quiz'],
+    ['Home',     '#home',     'home'],
+    ['Materi',   '#materi',   'materi'],
+    ['Quiz',     '#quiz',     'quiz'],
+    ['Simulasi', '#simulasi', 'simulasi'],
 ]);
 
 footer();
@@ -975,7 +995,7 @@ document.addEventListener('click', e => {
     if (!link) return;
     const href = link.getAttribute('href') || '';
     if (!href || href.startsWith('javascript:')) return;
-    if (!confirm(QUIZ_LEAVE_MSG)) {
+    if (!safeExamConfirm(QUIZ_LEAVE_MSG)) {
         e.preventDefault();
         e.stopPropagation();
     } else {
@@ -991,7 +1011,7 @@ addEventListener('hashchange', () => {
         return;
     }
     if (isQuizInProgress() && location.hash !== `#quiz/${run.q.id}`) {
-        if (!confirm(QUIZ_LEAVE_MSG)) {
+        if (!safeExamConfirm(QUIZ_LEAVE_MSG)) {
             ignoreNextHash = true;
             location.hash = `#quiz/${run.q.id}`;
             return;
@@ -1018,17 +1038,126 @@ Store.sync(cloud => {
     if (cloud) D = cloud;
     if (!run) route();
 });
+
+function closeExamNavModal() {
+    const el = document.getElementById('exam_nav_modal');
+    if (el) el.remove();
+}
+
+function jumpToExamSoal(idx) {
+    if (!isQuizInProgress() || !run.examMode) return;
+    if (idx < 0 || idx >= run.q.soal.length) return;
+    closeExamNavModal();
+    run.i = idx;
+    step();
+}
+
+function openExamNavModal() {
+    if (!isQuizInProgress() || !run.examMode) return;
+    closeExamNavModal();
+    const total = run.q.soal.length;
+    const dijawab = run.q.soal.filter((_, idx) => run.ans[idx] !== undefined).length;
+    const btns = run.q.soal.map((_, idx) => {
+        const isNow = idx === run.i;
+        const isDone = run.ans[idx] !== undefined;
+        return `<button type="button" class="qnav-btn${isNow ? ' active' : ''}${isDone ? ' complete' : ''}" onclick="jumpToExamSoal(${idx})">${idx + 1}</button>`;
+    }).join('');
+
+    const el = document.createElement('div');
+    el.id = 'exam_nav_modal';
+    el.className = 'qe-modal-backdrop';
+    el.onclick = (e) => { if (e.target === el) closeExamNavModal(); };
+    el.innerHTML = `
+        <div class="qe-modal-box" style="max-width:380px">
+            <div class="qe-modal-header" style="margin-bottom:8px">
+                <h3 class="qe-modal-title">Navigasi Soal</h3>
+                <button type="button" class="qe-modal-close" onclick="closeExamNavModal()" title="Tutup">✕</button>
+            </div>
+            <div style="font-size:13px;color:var(--text-muted);margin-bottom:14px">${dijawab} dari ${total} soal terjawab</div>
+            <div class="qe-nav-grid" style="grid-template-columns:repeat(5, 1fr)">${btns}</div>
+            <div class="qe-nav-legend" style="margin-bottom:0">
+                <span><span class="qe-dot complete"></span> Dijawab</span>
+                <span><span class="qe-dot"></span> Belum</span>
+            </div>
+        </div>`;
+    document.body.appendChild(el);
+}
+
+function closeExamSubmitModal() {
+    const el = document.getElementById('exam_submit_modal');
+    if (el) el.remove();
+}
+
+function showExamSubmitModal(belum, onConfirm) {
+    closeExamSubmitModal();
+    const el = document.createElement('div');
+    el.id = 'exam_submit_modal';
+    el.className = 'qe-modal-backdrop';
+    el.onclick = (e) => { if (e.target === el) closeExamSubmitModal(); };
+    const desc = belum
+        ? `Masih ada <b>${belum}</b> soal yang belum dijawab. Yakin ingin mengumpulkan sekarang?`
+        : 'Semua soal sudah terjawab. Yakin ingin mengumpulkan jawaban sekarang?';
+    el.innerHTML = `
+        <div class="qe-modal-box" style="max-width:380px;text-align:center">
+            <h3 style="margin:0 0 8px;font-size:18px;color:var(--text)">Kumpulkan Jawaban?</h3>
+            <p style="margin:0 0 20px;font-size:14px;line-height:1.55;color:var(--text-muted)">${desc}</p>
+            <div style="display:flex;gap:10px;justify-content:center">
+                <button type="button" class="btn ghost" id="exam_submit_cancel" style="flex:1;justify-content:center">Periksa Lagi</button>
+                <button type="button" class="btn" id="exam_submit_ok" style="flex:1;justify-content:center">Kumpulkan</button>
+            </div>
+        </div>`;
+    document.body.appendChild(el);
+    el.querySelector('#exam_submit_cancel').onclick = closeExamSubmitModal;
+    el.querySelector('#exam_submit_ok').onclick = () => {
+        closeExamSubmitModal();
+        if (typeof onConfirm === 'function') onConfirm();
+    };
+}
+
+let examIgnoreBlurUntil = 0;
+function safeExamConfirm(msg) {
+    examIgnoreBlurUntil = Date.now() + 60000;
+    try {
+        return confirm(msg);
+    } finally {
+        examIgnoreBlurUntil = Date.now() + 400;
+    }
+}
+
+function closeExamWarnModal() {
+    const el = document.getElementById('exam_warn_modal');
+    if (el) el.remove();
+}
+
+function showExamWarnModal(count) {
+    let el = document.getElementById('exam_warn_modal');
+    if (!el) {
+        el = document.createElement('div');
+        el.id = 'exam_warn_modal';
+        el.className = 'qe-modal-backdrop';
+        el.innerHTML = `
+            <div class="qe-modal-box" style="max-width:380px;text-align:center">
+                <div style="width:52px;height:52px;border-radius:50%;background:#fef3c7;color:#d97706;display:inline-flex;align-items:center;justify-content:center;font-size:26px;margin-bottom:12px">⚠️</div>
+                <h3 style="margin:0 0 8px;font-size:18px;color:var(--text)">Pindah Halaman Terdeteksi</h3>
+                <p id="exam_warn_msg" style="margin:0 0 20px;font-size:14px;line-height:1.55;color:var(--text-muted)"></p>
+                <button type="button" class="btn" style="width:100%;text-align:center" onclick="closeExamWarnModal()">Saya Mengerti</button>
+            </div>`;
+        document.body.appendChild(el);
+    }
+    const msg = el.querySelector('#exam_warn_msg');
+    if (msg) {
+        msg.innerHTML = `Aktivitas keluar dari halaman ujian terdeteksi (<b>${count}×</b>) dan otomatis tercatat untuk guru.`;
+    }
+}
+
 function recordExamTabLeave() {
     if (!isQuizInProgress() || !run.examMode) return;
+    if (Date.now() < examIgnoreBlurUntil) return;
     const now = Date.now();
     if (now - (run.lastBlurAt || 0) < 900) return;
     run.lastBlurAt = now;
     run.tabSwitches = (run.tabSwitches || 0) + 1;
-    const warn = document.getElementById('q_exam_warn');
-    if (warn) {
-        warn.textContent = `⚠️ Keluar dari halaman ujian terdeteksi (${run.tabSwitches}×) dan tercatat untuk guru.`;
-        warn.style.display = 'block';
-    }
+    showExamWarnModal(run.tabSwitches);
 }
 
 document.addEventListener('visibilitychange', () => {

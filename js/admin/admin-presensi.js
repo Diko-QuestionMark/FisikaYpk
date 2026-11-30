@@ -96,15 +96,15 @@ function pAbsen() {
         const badge = getKelasBadge(k);
         const meta = typeof getKelasMeta === "function" ? getKelasMeta(k) : null;
         const iconBg = meta ? meta.bg : badge.bg;
-        const iconHtml = typeof getKelasIcon === "function"
-          ? `<div style="width:44px;height:44px;border-radius:12px;background:${iconBg};display:flex;align-items:center;justify-content:center;font-size:22px;flex-shrink:0">${getKelasIcon(k, idx)}</div>`
-          : `<div style="width:44px;height:44px;border-radius:12px;background:${badge.bg};color:${badge.color};display:flex;align-items:center;justify-content:center;font-weight:800;font-size:15px;flex-shrink:0;letter-spacing:-0.02em">${esc(badge.label)}</div>`;
+        const thumbContent = typeof getKelasIcon === "function"
+          ? getKelasIcon(k, idx)
+          : esc(badge.label);
         const pct = totalSlot ? Math.min(100, Math.round((pertemuanList.length / totalSlot) * 100)) : 0;
 
         return `
-          <div class="crud-card" style="cursor:pointer" onclick="openAbsenKelas('${safeK}')">
-            <div style="display:flex;align-items:center;gap:14px;min-width:0;flex:1">
-              ${iconHtml}
+          <div class="crud-card has-thumb" style="cursor:pointer" onclick="openAbsenKelas('${safeK}')">
+            <div class="crud-thumb" style="background:${iconBg};color:${badge.color};font-size:${typeof getKelasIcon === "function" ? "30px" : "18px"};font-weight:800;letter-spacing:-0.02em">${thumbContent}</div>
+            <div class="crud-card-main">
               <div class="crud-card-left">
                 <h3 class="crud-card-title">${esc(formatKelasLabel(k))}</h3>
                 <div class="crud-card-sub">
@@ -114,9 +114,9 @@ function pAbsen() {
                   <div style="height:100%;width:${pct}%;background:${badge.bar};border-radius:999px;transition:width 0.3s ease"></div>
                 </div>
               </div>
-            </div>
-            <div class="crud-actions">
-              <button type="button" class="btn sm ghost" onclick="event.stopPropagation();openAbsenKelas('${safeK}')">Pilih Pertemuan →</button>
+              <div class="crud-actions">
+                <button type="button" class="btn sm ghost" onclick="event.stopPropagation();openAbsenKelas('${safeK}')">Pilih Pertemuan →</button>
+              </div>
             </div>
           </div>`;
       })

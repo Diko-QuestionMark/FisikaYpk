@@ -24,42 +24,42 @@ function pSite() {
     return `
       ${renderBreadcrumb([{ label: "Pengaturan" }])}
       <div class="crud-card-list">
-        <div class="crud-card" style="cursor:pointer" onclick="openSiteView('website')">
-          <div style="display:flex;align-items:center;gap:14px;min-width:0;flex:1">
-            <div style="width:44px;height:44px;border-radius:12px;background:#e0f2fe;color:#0284c7;display:flex;align-items:center;justify-content:center;font-size:20px;flex-shrink:0">🌐</div>
+        <div class="crud-card has-thumb" style="cursor:pointer" onclick="openSiteView('website')">
+          <div class="crud-thumb" style="background:#e0f2fe;color:#0284c7;font-size:30px">🌐</div>
+          <div class="crud-card-main">
             <div class="crud-card-left">
               <h3 class="crud-card-title">Pengaturan Website</h3>
               <div class="crud-card-sub" style="margin-top:2px">${esc(s.nama || "Fahsika")} · Judul beranda, footer, dan kata sandi guru</div>
             </div>
-          </div>
-          <div class="crud-actions">
-            <button type="button" class="btn sm ghost" onclick="event.stopPropagation();openSiteView('website')">Atur →</button>
+            <div class="crud-actions">
+              <button type="button" class="btn sm ghost" onclick="event.stopPropagation();openSiteView('website')">Atur →</button>
+            </div>
           </div>
         </div>
 
-        <div class="crud-card" style="cursor:pointer" onclick="openSiteView('topik')">
-          <div style="display:flex;align-items:center;gap:14px;min-width:0;flex:1">
-            <div style="width:44px;height:44px;border-radius:12px;background:#dcfce7;color:#16a34a;display:flex;align-items:center;justify-content:center;font-size:20px;flex-shrink:0">🏷️</div>
+        <div class="crud-card has-thumb" style="cursor:pointer" onclick="openSiteView('topik')">
+          <div class="crud-thumb" style="background:#dcfce7;color:#16a34a;font-size:30px">🏷️</div>
+          <div class="crud-card-main">
             <div class="crud-card-left">
               <h3 class="crud-card-title">Kelola Topik</h3>
               <div class="crud-card-sub" style="margin-top:2px">${topikCount} topik terdaftar untuk Materi &amp; Kuis</div>
             </div>
-          </div>
-          <div class="crud-actions">
-            <button type="button" class="btn sm ghost" onclick="event.stopPropagation();openSiteView('topik')">Atur →</button>
+            <div class="crud-actions">
+              <button type="button" class="btn sm ghost" onclick="event.stopPropagation();openSiteView('topik')">Atur →</button>
+            </div>
           </div>
         </div>
 
-        <div class="crud-card" style="cursor:pointer" onclick="openSiteView('data')">
-          <div style="display:flex;align-items:center;gap:14px;min-width:0;flex:1">
-            <div style="width:44px;height:44px;border-radius:12px;background:#f3e8ff;color:#7c3aed;display:flex;align-items:center;justify-content:center;font-size:20px;flex-shrink:0">💾</div>
+        <div class="crud-card has-thumb" style="cursor:pointer" onclick="openSiteView('data')">
+          <div class="crud-thumb" style="background:#f3e8ff;color:#7c3aed;font-size:30px">💾</div>
+          <div class="crud-card-main">
             <div class="crud-card-left">
               <h3 class="crud-card-title">Cadangan Data</h3>
               <div class="crud-card-sub" style="margin-top:2px">Unduh arsip cadangan (.json) atau pulihkan dari file</div>
             </div>
-          </div>
-          <div class="crud-actions">
-            <button type="button" class="btn sm ghost" onclick="event.stopPropagation();openSiteView('data')">Atur →</button>
+            <div class="crud-actions">
+              <button type="button" class="btn sm ghost" onclick="event.stopPropagation();openSiteView('data')">Atur →</button>
+            </div>
           </div>
         </div>
       </div>

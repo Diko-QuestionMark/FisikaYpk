@@ -156,17 +156,22 @@ function pSiswa() {
         const labelK = /^kelas\b/i.test(k) ? k : `Kelas ${k}`;
         const meta = getKelasMeta(k);
         return `
-          <div class="crud-card" style="cursor:pointer" onclick="bukaKelasSiswa('${safeK}','list')">
-            <div style="display:flex;align-items:center;gap:14px;min-width:0;flex:1">
-              <div style="width:44px;height:44px;border-radius:12px;background:${meta.bg};display:flex;align-items:center;justify-content:center;font-size:22px;flex-shrink:0">${getKelasIcon(k, idx)}</div>
+          <div class="crud-card has-thumb" style="cursor:pointer" onclick="bukaKelasSiswa('${safeK}','list')">
+            <div class="crud-thumb" style="background:${meta.bg};font-size:30px">${getKelasIcon(k, idx)}</div>
+            <div class="crud-card-main">
               <div class="crud-card-left">
                 <h3 class="crud-card-title">${esc(labelK)}</h3>
                 <div class="crud-card-sub">${count ? `${count} siswa terdaftar` : "Belum ada data siswa"}</div>
               </div>
-            </div>
-            <div class="crud-actions" onclick="event.stopPropagation()">
-              <button type="button" class="crud-btn-icon" onclick="bukaKelasSiswa('${safeK}','edit')" title="Edit Siswa">${ICON_EDIT}</button>
-              <button type="button" class="crud-btn-icon del" onclick="hapusKelas('${safeK}')" title="Hapus Kelas">${ICON_TRASH}</button>
+              <div class="crud-actions" onclick="event.stopPropagation()">
+                <div class="crud-menu-wrap">
+                  <button type="button" class="crud-menu-btn" onclick="toggleCrudMenu(this,event)" title="Aksi" aria-label="Menu aksi">${ICON_MORE}</button>
+                  <div class="crud-menu-pop">
+                    <button type="button" class="crud-menu-item" onclick="closeCrudMenus();bukaKelasSiswa('${safeK}','edit')">✏️ Edit Siswa</button>
+                    <button type="button" class="crud-menu-item danger" onclick="closeCrudMenus();hapusKelas('${safeK}')">🗑️ Hapus Kelas</button>
+                  </div>
+                </div>
+              </div>
             </div>
           </div>`;
       })
