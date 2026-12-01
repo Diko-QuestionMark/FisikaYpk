@@ -1,0 +1,185 @@
+/* Netlify Function: Autentikasi Akun Siswa via Google Sign-In & NeonDB */
+const jsonRes = (statusCode, data) => ({
+  statusCode,
+  headers: { 'Content-Type': 'application/json' },
+  body: JSON.stringify(data)
+});
+
+async function neonQuery(sql, params = []) {
+  const endpoint = process.env.NEON_ENDPOINT;
+  const conn = process.env.NEON_CONN;
+  if (!endpoint || !conn) {
+    throw new Error('Environment variable NEON_ENDPOINT / NEON_CONN belum diatur.');
+  }
+  const res = await fetch(endpoint, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'Neon-Connection-String': conn
+    },
+    body: JSON.stringify({ query: sql, params })
+  });
+  const json = await res.json();
+  if (!res.ok) {
+    throw new Error(json.message || json.error || `Neon HTTP ${res.status}`);
+  }
+  return json.rows || [];
+}
+
+async function ensureStudentTable() {
+  await neonQuery(`
+    CREATE TABLE IF NOT EXISTS student_accounts (
+      email TEXT PRIMARY KEY,
+      kelas TEXT NOT NULL,
+      nama TEXT NOT NULL,
+      picture TEXT DEFAULT '',
+      created_at BIGINT NOT NULL,
+      UNIQUE (kelas, nama)
+    );
+  `);
+  await neonQuery(`ALTER TABLE student_accounts ADD COLUMN IF NOT EXISTS picture TEXT DEFAULT '';`);
+}
+
+async function verifyGoogleToken(credential) {
+  if (!credential) throw new Error('Token Google tidak ditemukan.');
+  const res = await fetch(`https://oauth2.googleapis.com/tokeninfo?id_token=${encodeURIComponent(credential)}`);
+  if (!res.ok) throw new Error('Token Google tidak valid atau sudah kedaluwarsa.');
+  const info = await res.json();
+  const expectedCid = process.env.GOOGLE_CLIENT_ID;
+  if (expectedCid && info.aud !== expectedCid) {
+    throw new Error('Token Google tidak cocok dengan aplikasi ini.');
+  }
+  if (info.email_verified !== 'true' && info.email_verified !== true) {
+    throw new Error('Email Google belum terverifikasi.');
+  }
+  const email = String(info.email || '').trim().toLowerCase();
+  if (!email) throw new Error('Email tidak tersedia pada akun Google.');
+  return { email, name: info.name || '', picture: info.picture || '' };
+}
+
+exports.handler = async (event) => {
+  if (event.httpMethod !== 'POST') {
+    return jsonRes(405, { error: 'Method Not Allowed' });
+  }
+
+  let body = {};
+  try {
+    body = JSON.parse(event.body || '{}');
+  } catch (e) {
+    return jsonRes(400, { error: 'Format JSON tidak valid.' });
+  }
+
+  const action = String(body.action || '');
+
+  try {
+    if (action === 'config') {
+      return jsonRes(200, { ok: true, clientId: process.env.GOOGLE_CLIENT_ID || '' });
+    }
+
+    await ensureStudentTable();
+
+    if (action === 'verify') {
+      const { email, picture } = await verifyGoogleToken(body.credential);
+      const rows = await neonQuery(
+        'SELECT email, kelas, nama, picture, created_at FROM student_accounts WHERE email = $1 LIMIT 1;',
+        [email]
+      );
+      if (rows.length) {
+        if (picture && rows[0].picture !== picture) {
+          await neonQuery('UPDATE student_accounts SET picture = $1 WHERE email = $2;', [picture, email]);
+          rows[0].picture = picture;
+        }
+        return jsonRes(200, { ok: true, linked: true, email, picture, student: rows[0] });
+      }
+      const claimed = await neonQuery('SELECT kelas, nama FROM student_accounts;');
+      return jsonRes(200, { ok: true, linked: false, email, picture, claimed });
+    }
+
+    if (action === 'bind') {
+      const { email, picture } = await verifyGoogleToken(body.credential);
+      const kelas = String(body.kelas || '').trim();
+      const nama = String(body.nama || '').trim();
+      if (!kelas || !nama) {
+        return jsonRes(400, { error: 'Kelas dan nama siswa wajib dipilih.' });
+      }
+      const existingEmail = await neonQuery(
+        'SELECT email, kelas, nama, picture FROM student_accounts WHERE email = $1 LIMIT 1;',
+        [email]
+      );
+      if (existingEmail.length) {
+        return jsonRes(200, { ok: true, linked: true, student: existingEmail[0] });
+      }
+      const existingStudent = await neonQuery(
+        'SELECT email FROM student_accounts WHERE LOWER(kelas) = LOWER($1) AND LOWER(nama) = LOWER($2) LIMIT 1;',
+        [kelas, nama]
+      );
+      if (existingStudent.length) {
+        return jsonRes(409, { error: 'Nama siswa ini sudah terhubung dengan akun Google lain.' });
+      }
+      const now = Date.now();
+      await neonQuery(
+        'INSERT INTO student_accounts (email, kelas, nama, picture, created_at) VALUES ($1, $2, $3, $4, $5);',
+        [email, kelas, nama, picture, now]
+      );
+      return jsonRes(200, { ok: true, linked: true, student: { email, kelas, nama, picture, created_at: now } });
+    }
+
+    if (action === 'my_results') {
+      const { email } = await verifyGoogleToken(body.credential);
+      const acc = await neonQuery(
+        'SELECT kelas, nama FROM student_accounts WHERE email = $1 LIMIT 1;',
+        [email]
+      );
+      if (!acc.length) return jsonRes(200, { ok: true, rows: [] });
+      const { kelas, nama } = acc[0];
+      const rows = await neonQuery(
+        `SELECT id, quiz_id, quiz_judul, kelas, nama, benar, total, skor, created_at
+         FROM quiz_results
+         WHERE LOWER(TRIM(kelas)) = LOWER(TRIM($1)) AND LOWER(TRIM(nama)) = LOWER(TRIM($2))
+         ORDER BY created_at DESC LIMIT 200;`,
+        [kelas, nama]
+      );
+      return jsonRes(200, { ok: true, rows });
+    }
+
+    if (action === 'check_exam') {
+      const { email } = await verifyGoogleToken(body.credential);
+      const quizId = String(body.quizId || '').trim();
+      if (!quizId) return jsonRes(400, { error: 'Quiz ID wajib diisi.' });
+      const acc = await neonQuery(
+        'SELECT kelas, nama FROM student_accounts WHERE email = $1 LIMIT 1;',
+        [email]
+      );
+      if (!acc.length) return jsonRes(200, { ok: true, attempted: false });
+      const { kelas, nama } = acc[0];
+      const resRows = await neonQuery(
+        'SELECT id FROM quiz_results WHERE quiz_id = $1 AND LOWER(kelas) = LOWER($2) AND LOWER(nama) = LOWER($3) LIMIT 1;',
+        [quizId, kelas, nama]
+      );
+      return jsonRes(200, { ok: true, attempted: resRows.length > 0 });
+    }
+
+    if (action === 'list') {
+      const accounts = await neonQuery('SELECT email, kelas, nama, created_at FROM student_accounts ORDER BY kelas, nama;');
+      return jsonRes(200, { ok: true, accounts });
+    }
+
+    if (action === 'unlink') {
+      const email = String(body.email || '').trim().toLowerCase();
+      const kelas = String(body.kelas || '').trim();
+      const nama = String(body.nama || '').trim();
+      if (email) {
+        await neonQuery('DELETE FROM student_accounts WHERE email = $1;', [email]);
+      } else if (kelas && nama) {
+        await neonQuery('DELETE FROM student_accounts WHERE LOWER(kelas) = LOWER($1) AND LOWER(nama) = LOWER($2);', [kelas, nama]);
+      } else {
+        return jsonRes(400, { error: 'Parameter email atau kelas+nama diperlukan.' });
+      }
+      return jsonRes(200, { ok: true });
+    }
+
+    return jsonRes(400, { error: 'Action tidak dikenal.' });
+  } catch (err) {
+    return jsonRes(400, { error: err.message || 'Terjadi kesalahan autentikasi.' });
+  }
+};

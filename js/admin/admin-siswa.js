@@ -114,6 +114,37 @@ function filterDaftarSiswa(val) {
   box.innerHTML = renderSiswaGrid(D.kelas_siswa[curMasterKls] || [], qSiswaCari);
 }
 
+let studentAccountsCache = [];
+let studentAccountsLoaded = false;
+let studentAccountsLoading = false;
+
+async function loadStudentAccounts(force = false) {
+  if (studentAccountsLoading || (studentAccountsLoaded && !force)) return;
+  if (typeof StudentAuth === "undefined") return;
+  studentAccountsLoading = true;
+  try {
+    studentAccountsCache = await StudentAuth.listAccounts();
+    studentAccountsLoaded = true;
+  } catch (e) {
+    studentAccountsCache = [];
+  } finally {
+    studentAccountsLoading = false;
+    if (tab === "siswa" && curMasterKls) draw();
+  }
+}
+
+async function resetAkunSiswa(email, nama) {
+  if (!confirm(`Putuskan akun Google (${email}) dari siswa ${nama}?`)) return;
+  try {
+    await StudentAuth.unlinkAccount({ email });
+    studentAccountsCache = studentAccountsCache.filter((a) => a.email !== email);
+    toast(`Akun ${nama} direset`);
+    draw();
+  } catch (e) {
+    toast("Gagal mereset akun");
+  }
+}
+
 function renderSiswaGrid(list, q) {
   const kw = String(q || "").toLowerCase().trim();
   const indexed = list.map((nama, idx) => ({ no: idx + 1, nama }));
@@ -128,13 +159,27 @@ function renderSiswaGrid(list, q) {
   if (!filtered.length) {
     return `<div style="padding:24px;text-align:center;color:var(--text-muted);font-size:13.5px">Tidak ada nama siswa yang cocok dengan "${esc(q)}".</div>`;
   }
-  return `<div style="display:grid;grid-template-columns:repeat(auto-fill, minmax(210px, 1fr));gap:8px">
-    ${filtered.map((x) => `
-      <div style="display:flex;align-items:center;gap:10px;padding:9px 12px;background:var(--bg);border:1px solid var(--border);border-radius:10px;font-size:13.5px">
-        <span style="min-width:24px;height:24px;border-radius:7px;background:var(--surface);border:1px solid var(--border);color:var(--text-muted);font-size:11.5px;font-weight:700;display:inline-flex;align-items:center;justify-content:center;flex-shrink:0">${x.no}</span>
-        <span style="font-weight:600;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis" title="${esc(x.nama)}">${esc(x.nama)}</span>
-      </div>
-    `).join("")}
+  const findAcc = (nama) => studentAccountsCache.find(
+    (a) => String(a.kelas || "").toLowerCase() === String(curMasterKls || "").toLowerCase() &&
+           String(a.nama || "").toLowerCase() === String(nama || "").toLowerCase()
+  );
+  return `<div style="display:grid;grid-template-columns:repeat(auto-fill, minmax(250px, 1fr));gap:8px">
+    ${filtered.map((x) => {
+      const acc = findAcc(x.nama);
+      const safeEmail = acc ? esc(acc.email).replace(/'/g, "\\'") : "";
+      const safeNama = esc(x.nama).replace(/'/g, "\\'");
+      return `
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:9px 12px;background:var(--bg);border:1px solid var(--border);border-radius:10px;font-size:13.5px">
+        <div style="display:flex;align-items:center;gap:10px;min-width:0;flex:1">
+          <span style="min-width:24px;height:24px;border-radius:7px;background:var(--surface);border:1px solid var(--border);color:var(--text-muted);font-size:11.5px;font-weight:700;display:inline-flex;align-items:center;justify-content:center;flex-shrink:0">${x.no}</span>
+          <div style="min-width:0;flex:1">
+            <div style="font-weight:600;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis" title="${esc(x.nama)}">${esc(x.nama)}</div>
+            <div style="font-size:11.5px;color:${acc ? "#0284c7" : "var(--text-muted)"};white-space:nowrap;overflow:hidden;text-overflow:ellipsis" title="${acc ? esc(acc.email) : "Belum terhubung"}">${acc ? esc(acc.email) : "Belum terhubung"}</div>
+          </div>
+        </div>
+        ${acc ? `<button type="button" class="btn sm ghost" style="padding:4px 8px;font-size:11.5px;color:var(--danger);flex-shrink:0" onclick="resetAkunSiswa('${safeEmail}','${safeNama}')" title="Putuskan akun Google">Reset</button>` : ""}
+      </div>`;
+    }).join("")}
   </div>`;
 }
 
@@ -193,6 +238,9 @@ function pSiswa() {
   }
 
   /* LEVEL 2: Detail & Editor Siswa per Kelas */
+  if (siswaViewMode === "list" && !studentAccountsLoaded && !studentAccountsLoading) {
+    setTimeout(() => loadStudentAccounts(false), 0);
+  }
   const meta = getKelasMeta(curMasterKls);
   const list = D.kelas_siswa[curMasterKls] || [];
   const klsLabel = /^kelas\b/i.test(curMasterKls) ? curMasterKls : `Kelas ${curMasterKls}`;

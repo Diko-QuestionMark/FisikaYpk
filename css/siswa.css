@@ -3914,3 +3914,451 @@ main:has(.read) {
     grid-template-columns: 1fr;
   }
 }
+
+/* =====================================================
+   AUTH SISWA (NAVBAR & FORM PROFIL)
+   ===================================================== */
+.student-nav-auth {
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+}
+
+.student-nav-btn,
+.student-nav-chip {
+  border: 1.5px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  padding: 6px 13px;
+  border-radius: 999px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: border-color var(--ease), background var(--ease);
+}
+
+.student-nav-btn:hover,
+.student-nav-chip:hover {
+  border-color: var(--primary);
+  background: var(--bg);
+}
+
+.student-nav-chip.warn {
+  border-color: #fde68a;
+  background: #fffbeb;
+  color: #b45309;
+}
+
+.student-ident-box {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  margin-bottom: 14px;
+}
+
+.student-gate-box,
+.student-bind-box {
+  padding: 16px;
+  border-radius: 12px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  margin-bottom: 14px;
+  text-align: center;
+}
+
+.student-bind-box {
+  text-align: left;
+}
+
+body.exam-focus .student-nav-auth {
+  display: none !important;
+}
+
+.student-nav-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 12px 4px 5px;
+}
+
+.student-nav-avatar {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: var(--primary-soft);
+  color: var(--primary);
+  font-size: 11px;
+  font-weight: 800;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  flex-shrink: 0;
+}
+
+.student-nav-avatar img,
+.prof-avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+/* =====================================================
+   HALAMAN PROFIL SISWA (#profil)
+   ===================================================== */
+.prof-page,
+#prof_stats_area {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.prof-page {
+  padding: 8px 0 32px;
+}
+
+.prof-hero {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  padding: 20px 24px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.prof-hero-left {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  min-width: 0;
+}
+
+.prof-avatar {
+  width: 60px;
+  height: 60px;
+  border-radius: 50%;
+  background: var(--primary-soft);
+  color: var(--primary);
+  font-size: 20px;
+  font-weight: 800;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  flex-shrink: 0;
+  border: 2px solid var(--border);
+}
+
+.prof-name {
+  margin: 0 0 2px;
+  font-size: 20px;
+  font-weight: 800;
+  color: var(--text);
+}
+
+.prof-meta {
+  font-size: 13.5px;
+  color: var(--text-muted);
+}
+
+.prof-loading {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  padding: 24px;
+  text-align: center;
+  color: var(--text-muted);
+  font-size: 14px;
+}
+
+.prof-stats {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.prof-stat {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.prof-stat span {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.prof-stat b {
+  font-size: 22px;
+  font-weight: 800;
+  color: var(--text);
+}
+
+.prof-section {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  padding: 20px 22px;
+}
+
+.prof-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 14px;
+}
+
+.prof-section-head h3 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.prof-note-status {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.prof-badges {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.prof-badge {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  background: var(--bg);
+}
+
+.prof-badge.unlocked {
+  background: var(--surface);
+  border-color: #bae6fd;
+}
+
+.prof-badge.locked {
+  opacity: 0.5;
+  filter: grayscale(0.8);
+}
+
+.prof-badge-icon {
+  font-size: 22px;
+  flex-shrink: 0;
+}
+
+.prof-badge-title {
+  font-size: 13.5px;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.prof-badge-desc {
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.prof-collection {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.prof-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+}
+
+.prof-item-title {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.prof-item-sub {
+  font-size: 12px;
+  color: var(--text-muted);
+  margin-top: 2px;
+}
+
+.prof-score {
+  font-size: 12.5px;
+  font-weight: 700;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  color: var(--text);
+  white-space: nowrap;
+}
+
+.prof-score.good {
+  background: #f0fdf4;
+  border-color: #bbf7d0;
+  color: #15803d;
+}
+
+.prof-score.exam {
+  background: #eff6ff;
+  border-color: #bfdbfe;
+  color: #1d4ed8;
+}
+
+.prof-notes {
+  width: 100%;
+  box-sizing: border-box;
+  border-radius: 12px;
+  border: 1.5px solid var(--border);
+  padding: 12px 14px;
+  font: inherit;
+  font-size: 14px;
+  line-height: 1.6;
+  resize: vertical;
+  background: var(--bg);
+  color: var(--text);
+}
+
+.prof-notes:focus {
+  outline: none;
+  border-color: var(--primary);
+  background: var(--surface);
+}
+
+@media (max-width: 768px) {
+  .prof-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .prof-badges { grid-template-columns: 1fr; }
+}
+
+@media (max-width: 640px) {
+  .student-nav-name {
+    display: none;
+  }
+
+  .student-nav-chip {
+    padding: 3px;
+  }
+
+  .student-nav-avatar {
+    width: 28px;
+    height: 28px;
+  }
+
+  .student-nav-btn {
+    padding: 5px 10px;
+    font-size: 12px;
+  }
+}
+
+@media (max-width: 520px) {
+  header.top .logo {
+    width: 30px;
+    height: 30px;
+  }
+
+  header.top nav a {
+    padding: 5px 8px;
+    font-size: 12px;
+  }
+}
+
+.prof-badges-2 {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.prof-badge {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+  padding: 14px;
+}
+
+.prof-badge-top {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.prof-badge-tier {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--text-muted);
+}
+
+.prof-badge-bar {
+  height: 6px;
+  border-radius: 999px;
+  background: var(--border);
+  overflow: hidden;
+}
+
+.prof-badge-bar > div {
+  height: 100%;
+  border-radius: 999px;
+  background: var(--primary);
+  transition: width 0.3s ease;
+}
+
+.prof-badge.tier-0 {
+  opacity: 0.65;
+}
+
+.prof-badge.tier-0 .prof-badge-icon {
+  filter: grayscale(0.85);
+}
+
+.prof-badge.tier-1 {
+  background: #fffbeb;
+  border-color: #fde68a;
+}
+
+.prof-badge.tier-1 .prof-badge-tier { color: #b45309; }
+.prof-badge.tier-1 .prof-badge-bar > div { background: #d97706; }
+
+.prof-badge.tier-2 {
+  background: #f8fafc;
+  border-color: #cbd5e1;
+}
+
+.prof-badge.tier-2 .prof-badge-tier { color: #475569; }
+.prof-badge.tier-2 .prof-badge-bar > div { background: #64748b; }
+
+.prof-badge.tier-3 {
+  background: #f0fdf4;
+  border-color: #86efac;
+}
+
+.prof-badge.tier-3 .prof-badge-tier { color: #15803d; }
+.prof-badge.tier-3 .prof-badge-bar > div { background: #16a34a; }
+
+@media (max-width: 768px) {
+  .prof-badges-2 { grid-template-columns: 1fr; }
+}

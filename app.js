@@ -205,6 +205,149 @@ const NilaiDB = {
     }
 };
 
+/* Autentikasi Akun Siswa via Google Sign-In & Netlify Function */
+const AUTH_PROXY_URL = '/.netlify/functions/auth';
+const STUDENT_AUTH_KEY = 'fisika_student_auth_v1';
+
+const StudentAuth = {
+    _clientId: null,
+    _listeners: [],
+
+    onChange(fn) {
+        if (typeof fn === 'function') this._listeners.push(fn);
+    },
+
+    notify() {
+        const cur = this.get();
+        this._listeners.forEach(fn => { try { fn(cur); } catch (e) {} });
+    },
+
+    get() {
+        try { return JSON.parse(localStorage.getItem(STUDENT_AUTH_KEY)) || null; }
+        catch (e) { return null; }
+    },
+
+    set(session) {
+        try {
+            if (session) localStorage.setItem(STUDENT_AUTH_KEY, JSON.stringify(session));
+            else localStorage.removeItem(STUDENT_AUTH_KEY);
+        } catch (e) {}
+        this.notify();
+    },
+
+    logout() {
+        this.set(null);
+        if (typeof google !== 'undefined' && google.accounts && google.accounts.id) {
+            try { google.accounts.id.disableAutoSelect(); } catch (e) {}
+        }
+    },
+
+    isLinked() {
+        const s = this.get();
+        return !!(s && s.linked && s.student && s.student.kelas && s.student.nama);
+    },
+
+    getStudent() {
+        const s = this.get();
+        return (s && s.linked && s.student) ? s.student : null;
+    },
+
+    async call(payload) {
+        const res = await fetch(AUTH_PROXY_URL, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload || {})
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(data.error || ('HTTP ' + res.status));
+        return data;
+    },
+
+    async getClientId() {
+        if (this._clientId !== null) return this._clientId;
+        try {
+            const res = await this.call({ action: 'config' });
+            this._clientId = res.clientId || '';
+        } catch (e) {
+            this._clientId = '';
+        }
+        return this._clientId;
+    },
+
+    async verify(credential) {
+        const res = await this.call({ action: 'verify', credential });
+        const session = {
+            credential,
+            email: res.email || '',
+            picture: res.picture || (res.student && res.student.picture) || '',
+            linked: !!res.linked,
+            student: res.student || null,
+            claimed: res.claimed || []
+        };
+        this.set(session);
+        return session;
+    },
+
+    async bind(kelas, nama) {
+        const cur = this.get();
+        if (!cur || !cur.credential) throw new Error('Sesi Google belum ada, silakan masuk ulang.');
+        const res = await this.call({ action: 'bind', credential: cur.credential, kelas, nama });
+        const session = {
+            credential: cur.credential,
+            email: cur.email,
+            picture: (res.student && res.student.picture) || cur.picture || '',
+            linked: true,
+            student: res.student,
+            claimed: []
+        };
+        this.set(session);
+        return session;
+    },
+
+    async getMyResults() {
+        const cur = this.get();
+        if (!cur || !cur.credential) return [];
+        try {
+            const res = await this.call({ action: 'my_results', credential: cur.credential });
+            return (res.rows || []).map(r => ({
+                ...r,
+                benar: Number(r.benar) || 0,
+                total: Number(r.total) || 0,
+                skor: Number(r.skor) || 0,
+                created_at: Number(r.created_at) || 0
+            }));
+        } catch (e) {
+            const st = this.getStudent();
+            if (!st || typeof NilaiDB === 'undefined') return [];
+            return NilaiDB.getLocal().filter(r =>
+                String(r.kelas || '').trim().toLowerCase() === String(st.kelas || '').trim().toLowerCase() &&
+                String(r.nama || '').trim().toLowerCase() === String(st.nama || '').trim().toLowerCase()
+            );
+        }
+    },
+
+    async checkExamAttempt(quizId) {
+        const cur = this.get();
+        if (!cur || !cur.credential) return false;
+        try {
+            const res = await this.call({ action: 'check_exam', credential: cur.credential, quizId });
+            return !!res.attempted;
+        } catch (e) {
+            return false;
+        }
+    },
+
+    async listAccounts() {
+        const res = await this.call({ action: 'list' });
+        return res.accounts || [];
+    },
+
+    async unlinkAccount(params) {
+        await this.call({ action: 'unlink', ...params });
+        return true;
+    }
+};
+
 /* Konfigurasi & Helper Topik Materi + Kuis (Dinamis via Admin) */
 const DEFAULT_TOPIK_LIST = [
     { id: 'pengukuran', label: 'Hakikat Fisika & Pengukuran' },
@@ -432,7 +575,7 @@ const TIPE = { native: 'Kuis di website', link: 'Link eksternal' };
 /* Header & footer sama di semua halaman agar tampilan konsisten */
 function shell(active, nav = []) {
     const d = Store.get().site;
-    const homeHref = (nav[0] && nav[0][1]) || 'index.html';
+    const homeHref = (nav.find(n => n[2] === 'home') && nav.find(n => n[2] === 'home')[1]) || '#home';
     document.body.insertAdjacentHTML('afterbegin', `<header class="top"><div class="wrap"><a class="brand" href="${homeHref}"><img class="logo" src="aset/YPKLOGO.png" alt="Logo ${esc(d.nama)}"><span>${esc(d.nama)}</span></a>${nav.length ? `<nav>${nav.map(n => `<a href="${n[1]}" class="${n[2] === active ? 'on active' : ''}">${n[0]}</a>`).join('')}</nav>` : ''}</div></header>`);
     document.title = d.nama;
 }

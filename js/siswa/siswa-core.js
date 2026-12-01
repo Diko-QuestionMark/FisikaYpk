@@ -62,7 +62,7 @@ function route() {
     if (typeof stopSimLoop === 'function') stopSimLoop();
     setNav(page);
     scrollTo(0, 0);
-    ({ home, materi, quiz, simulasi }[page] || home)(id);
+    ({ home, materi, quiz, simulasi, profil }[page] || home)(id);
 }
 
 function goBack() {
@@ -358,6 +358,8 @@ function materi(id) {
         return;
     }
 
+    if (typeof trackMateriRead === 'function') trackMateriRead(m.id);
+
     document.querySelector('main').style.background = 'var(--surface)';
     const waktuBacaText = typeof hitungWaktuBaca === 'function' ? hitungWaktuBaca(m.isi) : '1 menit baca';
     const legacyVid = m.video && !(m.isi || '').includes(m.video) ? yt(m.video) : '';
@@ -513,12 +515,7 @@ function startQuizTimer() {
     }, 500);
 }
 
-function quizIntro(q) {
-    const a = document.getElementById('app');
-    const durasiMenit = getQuizDurasiMenit(q);
-    const durasiText = durasiMenit === 0
-        ? 'Tanpa batas waktu'
-        : `${durasiMenit} menit`;
+function getSortedKelasList() {
     const klsOrder = k => {
         const clean = String(k || '').replace(/^kelas\s+/i, '').trim();
         let ord = 4;
@@ -527,10 +524,479 @@ function quizIntro(q) {
         else if (/^X\b/i.test(clean)) ord = 1;
         return { ord, clean };
     };
-    const klsList = (Array.isArray(D.daftar_kelas) ? [...D.daftar_kelas] : []).sort((a, b) => {
+    return (Array.isArray(D.daftar_kelas) ? [...D.daftar_kelas] : []).sort((a, b) => {
         const ka = klsOrder(a), kb = klsOrder(b);
         return ka.ord !== kb.ord ? ka.ord - kb.ord : ka.clean.localeCompare(kb.clean, 'id', { numeric: true });
     });
+}
+
+async function mountGoogleSignIn(containerId, onSuccess, onNoConfig) {
+    const el = document.getElementById(containerId);
+    if (!el || typeof StudentAuth === 'undefined') return;
+    const clientId = await StudentAuth.getClientId();
+    if (!clientId) {
+        if (typeof onNoConfig === 'function') onNoConfig(el);
+        return;
+    }
+    const tryRender = (tries = 0) => {
+        if (!document.getElementById(containerId)) return;
+        if (typeof google === 'undefined' || !google.accounts || !google.accounts.id) {
+            if (tries < 20) setTimeout(() => tryRender(tries + 1), 200);
+            return;
+        }
+        google.accounts.id.initialize({
+            client_id: clientId,
+            callback: async (resp) => {
+                try {
+                    el.innerHTML = '<span style="font-size:13px;color:var(--text-muted)">Memverifikasi akun Google...</span>';
+                    await StudentAuth.verify(resp.credential);
+                    if (typeof onSuccess === 'function') onSuccess();
+                } catch (err) {
+                    el.innerHTML = `<div style="color:var(--danger);font-size:13px;font-weight:600">${esc(err.message || 'Gagal masuk dengan Google.')}</div>`;
+                }
+            }
+        });
+        el.innerHTML = '';
+        google.accounts.id.renderButton(el, { theme: 'outline', size: 'large', text: 'signin_with', shape: 'rectangular', width: 260 });
+    };
+    tryRender();
+}
+
+function buildBindFormHtml(prefix) {
+    const session = typeof StudentAuth !== 'undefined' ? StudentAuth.get() : null;
+    const klsList = getSortedKelasList();
+    const email = session ? session.email : '';
+    return `
+        <div class="student-bind-box">
+            <div style="font-size:13px;color:var(--text-muted);margin-bottom:10px">
+                Masuk sebagai <b>${esc(email)}</b>. Pilih kelas dan namamu (hanya sekali):
+            </div>
+            <div class="form-grid-2" style="margin-bottom:10px">
+                <div>
+                    <label style="margin-top:0">Kelas</label>
+                    <select id="${prefix}_bind_kelas">
+                        <option value="">-- Pilih Kelas --</option>
+                        ${klsList.map(k => `<option value="${esc(k)}">${esc(/^kelas\b/i.test(k) ? k : 'Kelas ' + k)}</option>`).join('')}
+                    </select>
+                </div>
+                <div>
+                    <label style="margin-top:0">Nama Siswa</label>
+                    <select id="${prefix}_bind_nama" disabled>
+                        <option value="">-- Pilih Kelas --</option>
+                    </select>
+                </div>
+            </div>
+            <div id="${prefix}_bind_err" style="display:none;color:var(--danger);font-size:12.5px;font-weight:600;margin-bottom:10px"></div>
+            <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+                <button type="button" class="btn" id="${prefix}_bind_save" style="flex:1;white-space:nowrap">Simpan Profil</button>
+                <button type="button" class="btn ghost" id="${prefix}_bind_logout" style="white-space:nowrap">Ganti Akun</button>
+            </div>
+        </div>
+    `;
+}
+
+function wireBindForm(prefix, onBound, onLogout) {
+    const klsSel = document.getElementById(`${prefix}_bind_kelas`);
+    const namaSel = document.getElementById(`${prefix}_bind_nama`);
+    const errEl = document.getElementById(`${prefix}_bind_err`);
+    const saveBtn = document.getElementById(`${prefix}_bind_save`);
+    const outBtn = document.getElementById(`${prefix}_bind_logout`);
+    if (!klsSel || !namaSel || !saveBtn) return;
+
+    const session = StudentAuth.get();
+    const claimed = (session && Array.isArray(session.claimed)) ? session.claimed : [];
+    const isClaimed = (k, n) => claimed.some(c =>
+        String(c.kelas || '').toLowerCase() === String(k || '').toLowerCase() &&
+        String(c.nama || '').toLowerCase() === String(n || '').toLowerCase()
+    );
+
+    klsSel.onchange = () => {
+        const k = klsSel.value;
+        const list = (D.kelas_siswa && Array.isArray(D.kelas_siswa[k])) ? D.kelas_siswa[k] : [];
+        if (!k || !list.length) {
+            namaSel.innerHTML = `<option value="">${k ? '-- Belum ada data siswa --' : '-- Pilih Kelas --'}</option>`;
+            namaSel.disabled = true;
+            return;
+        }
+        namaSel.disabled = false;
+        namaSel.innerHTML = `<option value="">-- Pilih Nama --</option>` + list.map(n => {
+            const used = isClaimed(k, n);
+            return `<option value="${esc(n)}" ${used ? 'disabled' : ''}>${esc(n)}${used ? ' (Sudah terhubung)' : ''}</option>`;
+        }).join('');
+    };
+
+    saveBtn.onclick = async () => {
+        const k = klsSel.value.trim();
+        const n = namaSel.value.trim();
+        if (!k || !n) {
+            if (errEl) { errEl.textContent = 'Pilih kelas dan nama terlebih dahulu.'; errEl.style.display = 'block'; }
+            return;
+        }
+        saveBtn.disabled = true;
+        saveBtn.textContent = 'Menyimpan...';
+        if (errEl) errEl.style.display = 'none';
+        try {
+            await StudentAuth.bind(k, n);
+            if (typeof onBound === 'function') onBound();
+        } catch (err) {
+            if (errEl) { errEl.textContent = err.message || 'Gagal menyimpan profil.'; errEl.style.display = 'block'; }
+            saveBtn.disabled = false;
+            saveBtn.textContent = 'Simpan Profil';
+        }
+    };
+
+    if (outBtn) {
+        outBtn.onclick = () => {
+            StudentAuth.logout();
+            if (typeof onLogout === 'function') onLogout();
+        };
+    }
+}
+
+function closeStudentLogoutModal() {
+    const el = document.getElementById('student_logout_modal');
+    if (el) el.remove();
+}
+
+function confirmStudentLogout(onConfirm) {
+    closeStudentLogoutModal();
+    const el = document.createElement('div');
+    el.id = 'student_logout_modal';
+    el.className = 'qe-modal-backdrop';
+    el.onclick = (e) => { if (e.target === el) closeStudentLogoutModal(); };
+    el.innerHTML = `
+        <div class="qe-modal-box" style="max-width:380px;text-align:center">
+            <h3 style="margin:0 0 8px;font-size:18px;color:var(--text)">Keluar Akun?</h3>
+            <p style="margin:0 0 20px;font-size:14px;line-height:1.55;color:var(--text-muted)">Kamu perlu masuk kembali dengan Google untuk mengerjakan kuis atau ujian.</p>
+            <div style="display:flex;gap:10px;justify-content:center">
+                <button type="button" class="btn ghost" id="st_logout_cancel" style="flex:1;justify-content:center">Batal</button>
+                <button type="button" class="btn" id="st_logout_ok" style="flex:1;justify-content:center;background:var(--danger);border-color:var(--danger)">Keluar</button>
+            </div>
+        </div>`;
+    document.body.appendChild(el);
+    el.querySelector('#st_logout_cancel').onclick = closeStudentLogoutModal;
+    el.querySelector('#st_logout_ok').onclick = () => {
+        closeStudentLogoutModal();
+        StudentAuth.logout();
+        if (typeof onConfirm === 'function') onConfirm();
+    };
+}
+
+function closeStudentLoginModal() {
+    const el = document.getElementById('student_login_modal');
+    if (el) el.remove();
+}
+
+function openStudentLoginModal() {
+    closeStudentLoginModal();
+    const el = document.createElement('div');
+    el.id = 'student_login_modal';
+    el.className = 'qe-modal-backdrop';
+    el.onclick = (e) => { if (e.target === el) closeStudentLoginModal(); };
+
+    const session = typeof StudentAuth !== 'undefined' ? StudentAuth.get() : null;
+    const isLinked = typeof StudentAuth !== 'undefined' && StudentAuth.isLinked();
+    let bodyHtml = '';
+
+    if (isLinked) {
+        const st = StudentAuth.getStudent();
+        bodyHtml = `
+            <div style="text-align:center">
+                <div style="font-size:15px;font-weight:700;color:var(--text);margin-bottom:4px">${esc(st.nama)}</div>
+                <div style="font-size:13px;color:var(--text-muted);margin-bottom:16px">${esc(/^kelas\b/i.test(st.kelas) ? st.kelas : 'Kelas ' + st.kelas)} · ${esc(st.email)}</div>
+                <button type="button" class="btn ghost" style="width:100%;justify-content:center;color:var(--danger)" onclick="closeStudentLoginModal();confirmStudentLogout(()=>route())">Keluar Akun</button>
+            </div>`;
+    } else if (session && session.email) {
+        bodyHtml = buildBindFormHtml('modal');
+    } else {
+        bodyHtml = `
+            <p style="margin:0 0 16px;font-size:13.5px;color:var(--text-muted);text-align:center">Masuk dengan akun Google untuk mengerjakan kuis &amp; ujian dengan identitasmu.</p>
+            <div id="gsi_modal_slot" style="display:flex;justify-content:center;min-height:44px"></div>`;
+    }
+
+    el.innerHTML = `
+        <div class="qe-modal-box" style="max-width:480px">
+            <div class="qe-modal-header" style="margin-bottom:12px">
+                <h3 class="qe-modal-title">Akun Siswa</h3>
+                <button type="button" class="qe-modal-close" onclick="closeStudentLoginModal()" title="Tutup">✕</button>
+            </div>
+            ${bodyHtml}
+        </div>`;
+    document.body.appendChild(el);
+
+    if (session && session.email && !isLinked) {
+        wireBindForm('modal', () => { closeStudentLoginModal(); route(); }, () => { openStudentLoginModal(); });
+    } else if (!session) {
+        mountGoogleSignIn('gsi_modal_slot', () => openStudentLoginModal(), (slot) => {
+            slot.innerHTML = '<div style="font-size:13px;color:var(--text-muted);text-align:center">Login Google belum dikonfigurasi pada server ini.</div>';
+        });
+    }
+}
+
+function getStudentInitials(nama) {
+    const parts = String(nama || '').trim().split(/\s+/).filter(Boolean);
+    if (!parts.length) return '?';
+    return (parts[0][0] + (parts[1] ? parts[1][0] : '')).toUpperCase();
+}
+
+function renderStudentAvatar(url, nama, cls = 'prof-avatar') {
+    const init = esc(getStudentInitials(nama));
+    if (url) {
+        return `<span class="${cls}"><img src="${esc(url)}" alt="${esc(nama)}" referrerpolicy="no-referrer" onerror="this.remove();this.parentNode.textContent='${init}'"></span>`;
+    }
+    return `<span class="${cls}">${init}</span>`;
+}
+
+function updateStudentNavAuth() {
+    const headerWrap = document.querySelector('header.top .wrap');
+    if (!headerWrap || typeof StudentAuth === 'undefined') return;
+    let slot = document.getElementById('student_nav_auth');
+    if (!slot) {
+        slot = document.createElement('div');
+        slot.id = 'student_nav_auth';
+        slot.className = 'student-nav-auth';
+        headerWrap.appendChild(slot);
+    }
+    const st = StudentAuth.getStudent();
+    const session = StudentAuth.get();
+    if (st) {
+        const pic = st.picture || (session && session.picture) || '';
+        slot.innerHTML = `<button type="button" class="student-nav-chip" onclick="location.hash='#profil'" title="Buka Profil">${renderStudentAvatar(pic, st.nama, 'student-nav-avatar')}<span class="student-nav-name">${esc(st.nama)}</span></button>`;
+    } else if (session && session.email) {
+        slot.innerHTML = `<button type="button" class="student-nav-chip warn" onclick="openStudentLoginModal()">Lengkapi Profil</button>`;
+    } else {
+        slot.innerHTML = `<button type="button" class="student-nav-btn" onclick="openStudentLoginModal()">Masuk</button>`;
+    }
+}
+
+function getReadMateriIds() {
+    const st = typeof StudentAuth !== 'undefined' ? StudentAuth.getStudent() : null;
+    if (!st || !st.email) return [];
+    try {
+        const raw = JSON.parse(localStorage.getItem(`fisika_read_${st.email}`)) || [];
+        const validSet = new Set((D.materi || []).filter(isPublishedItem).map(m => m.id));
+        return [...new Set(raw)].filter(id => validSet.has(id));
+    } catch (e) {
+        return [];
+    }
+}
+
+function trackMateriRead(materiId) {
+    const st = typeof StudentAuth !== 'undefined' ? StudentAuth.getStudent() : null;
+    if (!st || !st.email || !materiId) return;
+    try {
+        const key = `fisika_read_${st.email}`;
+        const list = JSON.parse(localStorage.getItem(key)) || [];
+        if (!list.includes(materiId)) {
+            list.push(materiId);
+            localStorage.setItem(key, JSON.stringify(list));
+        }
+    } catch (e) {}
+}
+
+function buildTieredBadge(icon, title, val, tiers, unit) {
+    let level = 0;
+    if (val >= tiers[2]) level = 3;
+    else if (val >= tiers[1]) level = 2;
+    else if (val >= tiers[0]) level = 1;
+
+    const tierLabels = ['Terkunci', 'Lv. 1 · Perunggu 🥉', 'Lv. 2 · Perak 🥈', 'Lv. 3 · Emas 🥇'];
+    const nextTarget = level >= 3 ? tiers[2] : tiers[level];
+    const pct = level >= 3 ? 100 : Math.min(100, Math.round((val / nextTarget) * 100));
+    const subText = level >= 3
+        ? `${val} ${unit} · Level Maksimal`
+        : `${val} / ${nextTarget} ${unit} menuju Lv. ${level + 1}`;
+
+    return `
+        <div class="prof-badge tier-${level}">
+            <div class="prof-badge-top">
+                <span class="prof-badge-icon">${icon}</span>
+                <div style="min-width:0;flex:1">
+                    <div class="prof-badge-title">${title}</div>
+                    <div class="prof-badge-tier">${tierLabels[level]}</div>
+                </div>
+            </div>
+            <div class="prof-badge-bar"><div style="width:${pct}%"></div></div>
+            <div class="prof-badge-desc">${subText}</div>
+        </div>
+    `;
+}
+
+function profil() {
+    const a = wrapMain();
+    const hasAuth = typeof StudentAuth !== 'undefined';
+    const st = hasAuth ? StudentAuth.getStudent() : null;
+    const session = hasAuth ? StudentAuth.get() : null;
+
+    if (!st) {
+        a.innerHTML = `
+            <div class="prof-page">
+                <div class="qbox" style="text-align:center;max-width:480px;margin:24px auto">
+                    <h2 style="margin:0 0 8px">Ruang Profil Siswa</h2>
+                    <p class="sub" style="margin-bottom:18px">${session && session.email ? 'Lengkapi kelas &amp; namamu terlebih dahulu untuk membuka profil.' : 'Masuk dengan akun Google untuk melihat koleksi kuis, lencana pencapaian, dan catatan belajarmu.'}</p>
+                    <button type="button" class="btn" onclick="openStudentLoginModal()">${session && session.email ? 'Lengkapi Profil' : 'Masuk dengan Google'}</button>
+                </div>
+            </div>`;
+        return;
+    }
+
+    const pic = st.picture || (session && session.picture) || '';
+    const klsLabel = /^kelas\b/i.test(st.kelas) ? st.kelas : `Kelas ${st.kelas}`;
+    const noteKey = `fisika_notes_${st.email}`;
+    let savedNote = '';
+    try { savedNote = localStorage.getItem(noteKey) || ''; } catch (e) {}
+
+    a.innerHTML = `
+        <div class="prof-page">
+            <div class="prof-hero">
+                <div class="prof-hero-left">
+                    ${renderStudentAvatar(pic, st.nama, 'prof-avatar')}
+                    <div style="min-width:0">
+                        <h1 class="prof-name">${esc(st.nama)}</h1>
+                        <div class="prof-meta">${esc(klsLabel)} · ${esc(st.email)}</div>
+                    </div>
+                </div>
+                <button type="button" class="btn sm ghost" style="color:var(--danger)" onclick="confirmStudentLogout(()=>location.hash='#home')">Keluar Akun</button>
+            </div>
+
+            <div id="prof_stats_area">
+                <div class="prof-loading">Memuat koleksi &amp; pencapaianmu...</div>
+            </div>
+
+            <div class="prof-section">
+                <div class="prof-section-head">
+                    <h3>📝 Catatan Belajar Pribadi</h3>
+                    <span id="prof_note_status" class="prof-note-status">Tersimpan di perangkat ini</span>
+                </div>
+                <textarea id="prof_note_input" class="prof-notes" rows="4" placeholder="Tulis rumus penting, ringkasan, atau target belajarmu di sini...">${esc(savedNote)}</textarea>
+            </div>
+        </div>
+    `;
+
+    const noteEl = document.getElementById('prof_note_input');
+    const noteStatus = document.getElementById('prof_note_status');
+    if (noteEl) {
+        noteEl.oninput = () => {
+            try { localStorage.setItem(noteKey, noteEl.value); } catch (e) {}
+            if (noteStatus) noteStatus.textContent = '✓ Tersimpan otomatis';
+        };
+    }
+
+    StudentAuth.getMyResults().then(rows => {
+        const area = document.getElementById('prof_stats_area');
+        if (!area) return;
+
+        const quizMap = new Map();
+        (D.quiz || []).forEach(q => quizMap.set(q.id, q));
+
+        const quizStats = new Map();
+        const examDone = new Map();
+
+        (rows || []).forEach(r => {
+            const qObj = quizMap.get(r.quiz_id);
+            const isExam = !!(qObj && qObj.examMode);
+            if (isExam) {
+                if (!examDone.has(r.quiz_id)) {
+                    examDone.set(r.quiz_id, { judul: (qObj && qObj.judul) || r.quiz_judul || 'Ujian', created_at: r.created_at });
+                }
+            } else {
+                const cur = quizStats.get(r.quiz_id);
+                if (!cur) {
+                    quizStats.set(r.quiz_id, {
+                        id: r.quiz_id,
+                        judul: (qObj && qObj.judul) || r.quiz_judul || 'Kuis',
+                        best: r.skor,
+                        attempts: 1,
+                        lastAt: r.created_at
+                    });
+                } else {
+                    cur.attempts++;
+                    if (r.skor > cur.best) cur.best = r.skor;
+                    if (r.created_at > cur.lastAt) cur.lastAt = r.created_at;
+                }
+            }
+        });
+
+        const listQuiz = [...quizStats.values()];
+        const totalPublicQuiz = (D.quiz || []).filter(q => q.published !== false && !isLinkOnlyQuiz(q) && q.tipe === 'native').length;
+        const totalPublicMateri = (D.materi || []).filter(isPublishedItem).length;
+        const readCount = getReadMateriIds().length;
+        const avgScore = listQuiz.length ? Math.round(listQuiz.reduce((s, x) => s + x.best, 0) / listQuiz.length) : 0;
+        const perfectCount = listQuiz.filter(x => x.best === 100).length;
+
+        const badgesHtml = [
+            buildTieredBadge('📖', 'Pembaca Materi', readCount, [1, 3, 5], 'materi'),
+            buildTieredBadge('🎯', 'Penakluk Quiz', listQuiz.length, [1, 3, 5], 'quiz'),
+            buildTieredBadge('💯', 'Nilai Sempurna', perfectCount, [1, 2, 3], 'skor 100'),
+            buildTieredBadge('🎓', 'Pejuang Ujian', examDone.size, [1, 2, 3], 'ujian')
+        ].join('');
+
+        const unlockedCount = [
+            readCount >= 1,
+            listQuiz.length >= 1,
+            perfectCount >= 1,
+            examDone.size >= 1
+        ].filter(Boolean).length;
+
+        area.innerHTML = `
+            <div class="prof-stats">
+                <div class="prof-stat"><span>Materi Dibaca</span><b>${readCount}${totalPublicMateri ? ` / ${totalPublicMateri}` : ''}</b></div>
+                <div class="prof-stat"><span>Quiz Selesai</span><b>${listQuiz.length}${totalPublicQuiz ? ` / ${totalPublicQuiz}` : ''}</b></div>
+                <div class="prof-stat"><span>Rata-rata Skor</span><b>${listQuiz.length ? avgScore : '-'}</b></div>
+                <div class="prof-stat"><span>Ujian Diikuti</span><b>${examDone.size}</b></div>
+            </div>
+
+            <div class="prof-section">
+                <div class="prof-section-head">
+                    <h3>🏅 Lencana Pencapaian</h3>
+                    <span class="prof-note-status">${unlockedCount} / 4 aktif</span>
+                </div>
+                <div class="prof-badges prof-badges-2">
+                    ${badgesHtml}
+                </div>
+            </div>
+
+            <div class="prof-section">
+                <div class="prof-section-head">
+                    <h3>🎮 Koleksi Quiz &amp; Ujian</h3>
+                </div>
+                ${listQuiz.length || examDone.size ? `
+                    <div class="prof-collection">
+                        ${listQuiz.map(x => `
+                            <div class="prof-item">
+                                <div style="min-width:0">
+                                    <div class="prof-item-title">${esc(x.judul)}</div>
+                                    <div class="prof-item-sub">${x.attempts}× percobaan · ${x.lastAt ? new Date(x.lastAt).toLocaleDateString('id-ID') : '-'}</div>
+                                </div>
+                                <div style="display:flex;align-items:center;gap:10px;flex-shrink:0">
+                                    <span class="prof-score ${x.best >= 80 ? 'good' : ''}">Skor ${x.best}</span>
+                                    ${quizMap.has(x.id) ? `<a class="btn sm ghost" href="#quiz/${esc(x.id)}">Ulangi</a>` : ''}
+                                </div>
+                            </div>
+                        `).join('')}
+                        ${[...examDone.values()].map(ex => `
+                            <div class="prof-item">
+                                <div style="min-width:0">
+                                    <div class="prof-item-title">${esc(ex.judul)}</div>
+                                    <div class="prof-item-sub">Ujian · ${ex.created_at ? new Date(ex.created_at).toLocaleDateString('id-ID') : '-'}</div>
+                                </div>
+                                <span class="prof-score exam">✓ Dikumpulkan</span>
+                            </div>
+                        `).join('')}
+                    </div>
+                ` : `<div class="empty" style="padding:24px">Belum ada quiz yang dikerjakan. Yuk mulai latihan di tab <b>Quiz</b>!</div>`}
+            </div>
+        `;
+    });
+}
+
+function quizIntro(q) {
+    const a = document.getElementById('app');
+    const durasiMenit = getQuizDurasiMenit(q);
+    const durasiText = durasiMenit === 0
+        ? 'Tanpa batas waktu'
+        : `${durasiMenit} menit`;
+    const klsList = getSortedKelasList();
     const savedKls = sessionStorage.getItem('siswa_kelas') || '';
     const savedNama = sessionStorage.getItem('siswa_nama') || '';
 
@@ -540,6 +1006,48 @@ function quizIntro(q) {
               ${klsList.map(k => `<option value="${esc(k)}" ${savedKls === k ? 'selected' : ''}>${esc(/^kelas\b/i.test(k) ? k : 'Kelas ' + k)}</option>`).join('')}
            </select>`
         : `<input id="q_kelas" value="${esc(savedKls)}" placeholder="Contoh: X A">`;
+
+    const hasAuth = typeof StudentAuth !== 'undefined';
+    const linkedStudent = hasAuth ? StudentAuth.getStudent() : null;
+    const rawSession = hasAuth ? StudentAuth.get() : null;
+
+    let identSectionHtml = '';
+    let startBtnHtml = `<button id="q_start_btn" class="btn" style="width:100%;padding:14px;font-size:16px;text-align:center" onclick="startQuiz('${q.id}')">Mulai ${q.examMode ? 'Ujian' : 'Kuis'} Sekarang →</button>`;
+
+    if (linkedStudent) {
+        const klsTxt = /^kelas\b/i.test(linkedStudent.kelas) ? linkedStudent.kelas : `Kelas ${linkedStudent.kelas}`;
+        identSectionHtml = `
+            <div class="student-ident-box">
+                <div>
+                    <div style="font-size:12px;color:var(--text-muted);font-weight:600">Masuk sebagai</div>
+                    <div style="font-size:15px;font-weight:700;color:var(--text)">${esc(linkedStudent.nama)} · ${esc(klsTxt)}</div>
+                    <div style="font-size:12px;color:var(--text-muted)">${esc(linkedStudent.email)}</div>
+                </div>
+                ${q.examMode ? '' : `<button type="button" class="btn sm ghost" onclick="StudentAuth.logout();quizIntro(D.quiz.find(x=>x.id==='${q.id}'))">Ganti Akun</button>`}
+            </div>`;
+    } else if (rawSession && rawSession.email) {
+        identSectionHtml = buildBindFormHtml('intro');
+        startBtnHtml = '';
+    } else {
+        identSectionHtml = `
+            <div id="q_google_gate" class="student-gate-box">
+                <div style="font-size:13.5px;font-weight:600;color:var(--text);margin-bottom:10px">Masuk dengan akun Google untuk mulai ${q.examMode ? 'ujian' : 'kuis'}</div>
+                <div id="gsi_intro_slot" style="display:flex;justify-content:center;min-height:44px"></div>
+            </div>
+            <div id="q_manual_fallback" style="display:none">
+                <div class="form-grid-2" style="margin-bottom:14px">
+                    <div>
+                        <label style="margin-top:0">Kelas</label>
+                        ${kelasField}
+                    </div>
+                    <div>
+                        <label style="margin-top:0">Nama Lengkap</label>
+                        <input id="q_nama" value="${esc(savedNama)}" placeholder="Ketik nama lengkapmu...">
+                    </div>
+                </div>
+            </div>`;
+        startBtnHtml = `<button id="q_start_btn" class="btn" style="width:100%;padding:14px;font-size:16px;text-align:center;display:none" onclick="startQuiz('${q.id}')">Mulai ${q.examMode ? 'Ujian' : 'Kuis'} Sekarang →</button>`;
+    }
 
     const linkedMateriIntro = (D.materi || []).find(m => m.quizId === q.id && m.gambar && String(m.gambar).trim());
     const introIcon = getQuizTopicIcon(q.topik);
@@ -579,24 +1087,43 @@ function quizIntro(q) {
                     </ol>
                 </div>` : ''}
 
-                <div class="form-grid-2" style="margin-bottom:14px">
-                    <div>
-                        <label style="margin-top:0">Kelas</label>
-                        ${kelasField}
-                    </div>
-                    <div>
-                        <label style="margin-top:0">Nama Lengkap</label>
-                        <input id="q_nama" value="${esc(savedNama)}" placeholder="Ketik nama lengkapmu...">
-                    </div>
-                </div>
+                ${identSectionHtml}
                 <div id="q_ident_err" style="display:none;color:var(--danger);font-size:13px;font-weight:600;margin-bottom:12px"></div>
-
-                <button class="btn" style="width:100%;padding:14px;font-size:16px;text-align:center" onclick="startQuiz('${q.id}')">
-                    Mulai Kuis Sekarang →
-                </button>
+                ${startBtnHtml}
                 </div>
             </div>
         </div>`;
+
+    if (linkedStudent && q.examMode && hasAuth) {
+        const startBtn = document.getElementById('q_start_btn');
+        if (startBtn) {
+            StudentAuth.checkExamAttempt(q.id).then(attempted => {
+                if (attempted && document.getElementById('q_start_btn')) {
+                    const b = document.getElementById('q_start_btn');
+                    b.disabled = true;
+                    b.textContent = 'Ujian Sudah Dikumpulkan';
+                    b.style.opacity = '0.6';
+                    b.style.cursor = 'not-allowed';
+                    const errEl = document.getElementById('q_ident_err');
+                    if (errEl) {
+                        errEl.textContent = 'Akunmu sudah pernah mengumpulkan ujian ini (maksimal 1× percobaan).';
+                        errEl.style.display = 'block';
+                    }
+                }
+            });
+        }
+    } else if (rawSession && rawSession.email && !linkedStudent) {
+        wireBindForm('intro', () => quizIntro(q), () => quizIntro(q));
+    } else if (!linkedStudent) {
+        mountGoogleSignIn('gsi_intro_slot', () => quizIntro(q), () => {
+            const gate = document.getElementById('q_google_gate');
+            const fb = document.getElementById('q_manual_fallback');
+            const sb = document.getElementById('q_start_btn');
+            if (gate) gate.style.display = 'none';
+            if (fb) fb.style.display = 'block';
+            if (sb) sb.style.display = 'block';
+        });
+    }
 }
 
 function shuffleList(arr) {
@@ -612,8 +1139,9 @@ function startQuiz(id, retryIdent) {
     const q = D.quiz.find(x => x.id === id && x.tipe === 'native');
     if (!q) return;
 
-    let kelas = retryIdent ? retryIdent.kelas : (document.getElementById('q_kelas')?.value || '').trim();
-    let nama = retryIdent ? retryIdent.nama : (document.getElementById('q_nama')?.value || '').trim();
+    const linkedSt = (typeof StudentAuth !== 'undefined') ? StudentAuth.getStudent() : null;
+    let kelas = retryIdent ? retryIdent.kelas : (linkedSt ? linkedSt.kelas : (document.getElementById('q_kelas')?.value || '').trim());
+    let nama = retryIdent ? retryIdent.nama : (linkedSt ? linkedSt.nama : (document.getElementById('q_nama')?.value || '').trim());
     const errEl = document.getElementById('q_ident_err');
 
     if (!kelas || !nama) {
@@ -956,13 +1484,14 @@ document.addEventListener('keydown', e => {
    BOOT
 ------------------------- */
 shell(null, [
-    ['Home',     '#home',     'home'],
     ['Materi',   '#materi',   'materi'],
     ['Quiz',     '#quiz',     'quiz'],
     ['Simulasi', '#simulasi', 'simulasi'],
 ]);
 
 footer();
+updateStudentNavAuth();
+if (typeof StudentAuth !== 'undefined') StudentAuth.onChange(updateStudentNavAuth);
 
 let ignoreNextHash = false;
 const QUIZ_LEAVE_MSG = 'Kuis masih berlangsung. Jika kamu keluar sekarang, jawabanmu akan langsung disimpan dan dihitung sebagai 1 percobaan. Yakin ingin keluar?';
