@@ -3239,11 +3239,11 @@ main:has(.read) {
 
 
 
-  .read h2 { font-size: 18px; margin: 22px 0 8px; }
+  .read h2 { margin: 22px 0 8px; }
 
 
 
-  .read h3 { font-size: 16px; margin: 18px 0 6px; }
+  .read h3 { margin: 18px 0 6px; }
 
 
 
@@ -3255,7 +3255,7 @@ main:has(.read) {
 
 
 
-  .quiz-question { font-size: 15px; line-height: 1.6; margin-bottom: 16px; }
+  .quiz-question { font-size: 16px; line-height: 1.6; margin-bottom: 16px; }
 
 
 
@@ -3263,7 +3263,7 @@ main:has(.read) {
 
 
 
-  .opt { padding: 10px 12px; gap: 10px; font-size: 14px; }
+  .opt { padding: 10px 12px; gap: 10px; font-size: 15px; }
 
 
 
@@ -4273,7 +4273,7 @@ body.exam-focus .student-nav-auth {
 
   header.top nav a {
     padding: 5px 8px;
-    font-size: 12px;
+    font-size: 13px;
   }
 }
 
