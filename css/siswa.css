@@ -98,7 +98,7 @@
 
 
 
-  font-size: clamp(30px, 5vw, 48px);
+  font-size: clamp(28px, 6vw, 48px);
 
 
 
@@ -718,6 +718,7 @@ h2 {
   padding: 104px 22px 20px;
   display: flex;
   flex-direction: column;
+  justify-content: flex-end;
   gap: 14px;
   flex: 1;
 }
@@ -729,10 +730,6 @@ h2 {
 
 
 .quiz-card-foot-row {
-
-
-
-  margin-top: auto;
 
 
 
@@ -3156,11 +3153,11 @@ main:has(.read) {
 
 
 
-  .hero h1 { font-size: 24px; line-height: 1.2; }
+  .hero h1 { line-height: 1.18; }
 
 
 
-  .hero p { font-size: 14.5px; margin: 10px 0 18px; }
+  .hero p { font-size: 15px; margin: 10px 0 18px; }
 
 
 
@@ -3184,11 +3181,11 @@ main:has(.read) {
 
 
 
-  .card h3 { font-size: 15.5px; }
+  .card h3 { font-size: 16.5px; }
 
 
 
-  .card p { font-size: 13.5px; }
+  .card p { font-size: 14px; }
 
 
 
@@ -3210,11 +3207,11 @@ main:has(.read) {
 
 
 
-  .quiz-card-title { font-size: 15.5px; }
+  .quiz-card-title { font-size: 16.5px; }
 
 
 
-  .quiz-card-desc { font-size: 13.5px; }
+  .quiz-card-desc { font-size: 14px; }
 
 
 
@@ -3230,7 +3227,7 @@ main:has(.read) {
 
 
 
-  .read h1 { font-size: 22px; margin-bottom: 8px; }
+  .read h1 { font-size: 24px; margin-bottom: 8px; }
 
 
 
@@ -3238,7 +3235,7 @@ main:has(.read) {
 
 
 
-  .read-body { font-size: 15.5px; line-height: 1.7; }
+  .read-body { font-size: 16px; line-height: 1.7; }
 
 
 

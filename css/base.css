@@ -184,13 +184,13 @@ footer {
 
 /* Responsive & Accessibility */
 @media (max-width: 600px) {
-  body { font-size: 14.5px; line-height: 1.55; }
+  body { font-size: 15px; line-height: 1.6; }
   header.top .wrap { height: 52px; gap: 6px; }
-  .brand { font-size: 15px; gap: 7px; }
+  .brand { font-size: 16px; gap: 7px; }
   .logo { width: 28px; height: 28px; }
-  .brand span { display: inline-block; font-size: 15px; font-weight: 800; }
+  .brand span { display: inline-block; font-size: 16px; font-weight: 800; }
   header.top nav { gap: 2px; }
-  header.top nav a { padding: 5px 9px; font-size: 12.5px; }
+  header.top nav a { padding: 5px 9px; font-size: 13px; }
   .wrap { padding: 0 12px; }
   footer { padding: 16px 0; font-size: 12.5px; }
 }
