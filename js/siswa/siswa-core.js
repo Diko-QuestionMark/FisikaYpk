@@ -190,17 +190,19 @@ function cards(l, t, emptyMsg) {
         const soalCount = isNative && Array.isArray(x.soal) ? x.soal.length : 0;
         const estMenit = x.durasi !== undefined ? (x.durasi || 'Bebas') : Math.max(5, Math.round(soalCount * 1.5));
         const extVis = !isNative ? getExternalQuizVisual(x.link) : null;
+        const topicIcon = isNative ? getQuizTopicIcon(x.topik) : extVis;
+        const boxBg = isNative ? topicIcon.bg : extVis.bg;
+
         const linkedMateri = (D.materi || []).find(m => m.quizId === x.id && m.gambar && String(m.gambar).trim());
         const coverSrc = (x.gambar && String(x.gambar).trim()) || (linkedMateri && String(linkedMateri.gambar).trim()) || '';
-        const art = getMateriArt({
-            topik: x.topik || (linkedMateri && linkedMateri.topik) || 'umum',
-            gambar: coverSrc
-        });
-
-        const topikId = typeof normalizeTopik === 'function' ? normalizeTopik(x.topik) : (x.topik || '');
-        const topikLabel = (typeof TOPIK_MAP !== 'undefined' && TOPIK_MAP[topikId]) ? TOPIK_MAP[topikId] : '';
-        const kelasLabel = x.kelas && x.kelas !== 'Semua' ? `Kelas ${x.kelas}` : '';
-        const metaTop = [kelasLabel, topikLabel].filter(Boolean).join(' · ');
+        const bgLayer = coverSrc
+            ? `<div class="quiz-bg-layer">
+                   <img src="${esc(coverSrc)}" alt="" loading="lazy" />
+                   <div class="quiz-bg-fade"></div>
+               </div>`
+            : `<div class="quiz-bg-layer is-pastel" style="--qb-bg:${boxBg}">
+                   <div class="quiz-bg-fade"></div>
+               </div>`;
 
         const metaLeft = isNative
             ? `📝 ${soalCount} soal · ${estMenit === 'Bebas' ? 'Tanpa batas' : estMenit + ' menit'}`
@@ -209,11 +211,8 @@ function cards(l, t, emptyMsg) {
         const startLabel = isNative ? 'Kerjakan →' : 'Buka ↗';
 
         return `<div class="card card-quiz clickable" onclick="${handler}">
-            <div class="art art-${art.topik}${art.isDefault ? ' default' : ''}">
-                <img src="${esc(art.src)}" alt="${esc(x.judul)}" class="${art.isDefault ? 'is-default' : 'is-custom'}" loading="lazy" />
-            </div>
+            ${bgLayer}
             <div class="quiz-card-inner">
-                ${metaTop ? `<div class="quiz-card-meta">${esc(metaTop)}</div>` : ''}
                 <h3 class="quiz-card-title">${esc(x.judul)}</h3>
                 <div class="quiz-card-foot-row">
                     <span class="quiz-foot-meta">${esc(metaLeft)}</span>
@@ -823,6 +822,117 @@ function buildTieredBadge(icon, title, val, tiers, unit) {
     `;
 }
 
+let profResultsCache = null;
+let profResultsEmail = '';
+
+function renderProfilStatsArea(rows) {
+    const area = document.getElementById('prof_stats_area');
+    if (!area) return;
+
+    const quizMap = new Map();
+    (D.quiz || []).forEach(q => quizMap.set(q.id, q));
+
+    const quizStats = new Map();
+    const examDone = new Map();
+
+    (rows || []).forEach(r => {
+        const qObj = quizMap.get(r.quiz_id);
+        const isExam = !!(qObj && qObj.examMode);
+        if (isExam) {
+            if (!examDone.has(r.quiz_id)) {
+                examDone.set(r.quiz_id, { judul: (qObj && qObj.judul) || r.quiz_judul || 'Ujian', created_at: r.created_at });
+            }
+        } else {
+            const cur = quizStats.get(r.quiz_id);
+            if (!cur) {
+                quizStats.set(r.quiz_id, {
+                    id: r.quiz_id,
+                    judul: (qObj && qObj.judul) || r.quiz_judul || 'Kuis',
+                    best: r.skor,
+                    attempts: 1,
+                    lastAt: r.created_at
+                });
+            } else {
+                cur.attempts++;
+                if (r.skor > cur.best) cur.best = r.skor;
+                if (r.created_at > cur.lastAt) cur.lastAt = r.created_at;
+            }
+        }
+    });
+
+    const listQuiz = [...quizStats.values()];
+    const totalPublicQuiz = (D.quiz || []).filter(q => q.published !== false && !isLinkOnlyQuiz(q) && q.tipe === 'native').length;
+    const totalPublicMateri = (D.materi || []).filter(isPublishedItem).length;
+    const readCount = getReadMateriIds().length;
+    const avgScore = listQuiz.length ? Math.round(listQuiz.reduce((s, x) => s + x.best, 0) / listQuiz.length) : 0;
+    const perfectCount = listQuiz.filter(x => x.best === 100).length;
+
+    const badgesHtml = [
+        buildTieredBadge('📖', 'Pembaca Materi', readCount, [1, 3, 5], 'materi'),
+        buildTieredBadge('🎯', 'Penakluk Quiz', listQuiz.length, [1, 3, 5], 'quiz'),
+        buildTieredBadge('💯', 'Nilai Sempurna', perfectCount, [1, 2, 3], 'skor 100'),
+        buildTieredBadge('🎓', 'Pejuang Ujian', examDone.size, [1, 2, 3], 'ujian')
+    ].join('');
+
+    const unlockedCount = [
+        readCount >= 1,
+        listQuiz.length >= 1,
+        perfectCount >= 1,
+        examDone.size >= 1
+    ].filter(Boolean).length;
+
+    area.removeAttribute('aria-hidden');
+    area.innerHTML = `
+        <div class="prof-stats">
+            <div class="prof-stat"><span>Materi Dibaca</span><b>${readCount}${totalPublicMateri ? ` / ${totalPublicMateri}` : ''}</b></div>
+            <div class="prof-stat"><span>Quiz Selesai</span><b>${listQuiz.length}${totalPublicQuiz ? ` / ${totalPublicQuiz}` : ''}</b></div>
+            <div class="prof-stat"><span>Rata-rata Skor</span><b>${listQuiz.length ? avgScore : '-'}</b></div>
+            <div class="prof-stat"><span>Ujian Diikuti</span><b>${examDone.size}</b></div>
+        </div>
+
+        <div class="prof-section">
+            <div class="prof-section-head">
+                <h3>🏅 Lencana Pencapaian</h3>
+                <span class="prof-note-status">${unlockedCount} / 4 aktif</span>
+            </div>
+            <div class="prof-badges prof-badges-2">
+                ${badgesHtml}
+            </div>
+        </div>
+
+        <div class="prof-section">
+            <div class="prof-section-head">
+                <h3>🎮 Koleksi Quiz &amp; Ujian</h3>
+            </div>
+            ${listQuiz.length || examDone.size ? `
+                <div class="prof-collection">
+                    ${listQuiz.map(x => `
+                        <div class="prof-item">
+                            <div style="min-width:0">
+                                <div class="prof-item-title">${esc(x.judul)}</div>
+                                <div class="prof-item-sub">${x.attempts}× percobaan · ${x.lastAt ? new Date(x.lastAt).toLocaleDateString('id-ID') : '-'}</div>
+                            </div>
+                            <div style="display:flex;align-items:center;gap:10px;flex-shrink:0">
+                                <span class="prof-score ${x.best >= 80 ? 'good' : ''}">Skor ${x.best}</span>
+                                ${quizMap.has(x.id) ? `<a class="btn sm ghost" href="#quiz/${esc(x.id)}">Ulangi</a>` : ''}
+                            </div>
+                        </div>
+                    `).join('')}
+                    ${[...examDone.values()].map(ex => `
+                        <div class="prof-item">
+                            <div style="min-width:0">
+                                <div class="prof-item-title">${esc(ex.judul)}</div>
+                                <div class="prof-item-sub">Ujian · ${ex.created_at ? new Date(ex.created_at).toLocaleDateString('id-ID') : '-'}</div>
+                            </div>
+                            <span class="prof-score exam">✓ Dikumpulkan</span>
+                        </div>
+                    `).join('')}
+                </div>
+            ` : `<div class="empty" style="padding:24px">Belum ada quiz yang dikerjakan. Yuk mulai latihan di tab <b>Quiz</b>!</div>`}
+        </div>
+    `;
+}
+
 function profil() {
     const a = wrapMain();
     const hasAuth = typeof StudentAuth !== 'undefined';
@@ -860,8 +970,52 @@ function profil() {
                 <button type="button" class="btn sm ghost" style="color:var(--danger)" onclick="confirmStudentLogout(()=>location.hash='#home')">Keluar Akun</button>
             </div>
 
-            <div id="prof_stats_area">
-                <div class="prof-loading">Memuat koleksi &amp; pencapaianmu...</div>
+            <div id="prof_stats_area" aria-hidden="true">
+                <div class="prof-stats">
+                    ${Array.from({ length: 4 }, () => `
+                        <div class="prof-stat">
+                            <div class="sk-box" style="height:12px;width:62%;border-radius:6px"></div>
+                            <div class="sk-box" style="height:26px;width:48%;border-radius:8px;margin-top:4px"></div>
+                        </div>
+                    `).join('')}
+                </div>
+                <div class="prof-section">
+                    <div class="prof-section-head">
+                        <div class="sk-box" style="height:18px;width:180px;border-radius:7px"></div>
+                        <div class="sk-box" style="height:14px;width:64px;border-radius:6px"></div>
+                    </div>
+                    <div class="prof-badges prof-badges-2">
+                        ${Array.from({ length: 4 }, () => `
+                            <div class="prof-badge">
+                                <div style="display:flex;align-items:center;gap:10px">
+                                    <div class="sk-box" style="width:28px;height:28px;border-radius:8px;flex-shrink:0"></div>
+                                    <div style="flex:1;display:flex;flex-direction:column;gap:5px">
+                                        <div class="sk-box" style="height:14px;width:55%;border-radius:6px"></div>
+                                        <div class="sk-box" style="height:11px;width:40%;border-radius:5px"></div>
+                                    </div>
+                                </div>
+                                <div class="sk-box" style="height:6px;width:100%;border-radius:999px"></div>
+                                <div class="sk-box" style="height:11px;width:50%;border-radius:5px"></div>
+                            </div>
+                        `).join('')}
+                    </div>
+                </div>
+                <div class="prof-section">
+                    <div class="prof-section-head">
+                        <div class="sk-box" style="height:18px;width:190px;border-radius:7px"></div>
+                    </div>
+                    <div class="prof-collection">
+                        ${Array.from({ length: 2 }, () => `
+                            <div class="prof-item">
+                                <div style="flex:1;display:flex;flex-direction:column;gap:6px">
+                                    <div class="sk-box" style="height:14px;width:48%;border-radius:6px"></div>
+                                    <div class="sk-box" style="height:11px;width:32%;border-radius:5px"></div>
+                                </div>
+                                <div class="sk-box" style="height:26px;width:76px;border-radius:999px"></div>
+                            </div>
+                        `).join('')}
+                    </div>
+                </div>
             </div>
 
             <div class="prof-section">
@@ -883,111 +1037,15 @@ function profil() {
         };
     }
 
+    const hasCached = profResultsCache !== null && profResultsEmail === st.email;
+    if (hasCached) {
+        renderProfilStatsArea(profResultsCache);
+    }
+
     StudentAuth.getMyResults().then(rows => {
-        const area = document.getElementById('prof_stats_area');
-        if (!area) return;
-
-        const quizMap = new Map();
-        (D.quiz || []).forEach(q => quizMap.set(q.id, q));
-
-        const quizStats = new Map();
-        const examDone = new Map();
-
-        (rows || []).forEach(r => {
-            const qObj = quizMap.get(r.quiz_id);
-            const isExam = !!(qObj && qObj.examMode);
-            if (isExam) {
-                if (!examDone.has(r.quiz_id)) {
-                    examDone.set(r.quiz_id, { judul: (qObj && qObj.judul) || r.quiz_judul || 'Ujian', created_at: r.created_at });
-                }
-            } else {
-                const cur = quizStats.get(r.quiz_id);
-                if (!cur) {
-                    quizStats.set(r.quiz_id, {
-                        id: r.quiz_id,
-                        judul: (qObj && qObj.judul) || r.quiz_judul || 'Kuis',
-                        best: r.skor,
-                        attempts: 1,
-                        lastAt: r.created_at
-                    });
-                } else {
-                    cur.attempts++;
-                    if (r.skor > cur.best) cur.best = r.skor;
-                    if (r.created_at > cur.lastAt) cur.lastAt = r.created_at;
-                }
-            }
-        });
-
-        const listQuiz = [...quizStats.values()];
-        const totalPublicQuiz = (D.quiz || []).filter(q => q.published !== false && !isLinkOnlyQuiz(q) && q.tipe === 'native').length;
-        const totalPublicMateri = (D.materi || []).filter(isPublishedItem).length;
-        const readCount = getReadMateriIds().length;
-        const avgScore = listQuiz.length ? Math.round(listQuiz.reduce((s, x) => s + x.best, 0) / listQuiz.length) : 0;
-        const perfectCount = listQuiz.filter(x => x.best === 100).length;
-
-        const badgesHtml = [
-            buildTieredBadge('📖', 'Pembaca Materi', readCount, [1, 3, 5], 'materi'),
-            buildTieredBadge('🎯', 'Penakluk Quiz', listQuiz.length, [1, 3, 5], 'quiz'),
-            buildTieredBadge('💯', 'Nilai Sempurna', perfectCount, [1, 2, 3], 'skor 100'),
-            buildTieredBadge('🎓', 'Pejuang Ujian', examDone.size, [1, 2, 3], 'ujian')
-        ].join('');
-
-        const unlockedCount = [
-            readCount >= 1,
-            listQuiz.length >= 1,
-            perfectCount >= 1,
-            examDone.size >= 1
-        ].filter(Boolean).length;
-
-        area.innerHTML = `
-            <div class="prof-stats">
-                <div class="prof-stat"><span>Materi Dibaca</span><b>${readCount}${totalPublicMateri ? ` / ${totalPublicMateri}` : ''}</b></div>
-                <div class="prof-stat"><span>Quiz Selesai</span><b>${listQuiz.length}${totalPublicQuiz ? ` / ${totalPublicQuiz}` : ''}</b></div>
-                <div class="prof-stat"><span>Rata-rata Skor</span><b>${listQuiz.length ? avgScore : '-'}</b></div>
-                <div class="prof-stat"><span>Ujian Diikuti</span><b>${examDone.size}</b></div>
-            </div>
-
-            <div class="prof-section">
-                <div class="prof-section-head">
-                    <h3>🏅 Lencana Pencapaian</h3>
-                    <span class="prof-note-status">${unlockedCount} / 4 aktif</span>
-                </div>
-                <div class="prof-badges prof-badges-2">
-                    ${badgesHtml}
-                </div>
-            </div>
-
-            <div class="prof-section">
-                <div class="prof-section-head">
-                    <h3>🎮 Koleksi Quiz &amp; Ujian</h3>
-                </div>
-                ${listQuiz.length || examDone.size ? `
-                    <div class="prof-collection">
-                        ${listQuiz.map(x => `
-                            <div class="prof-item">
-                                <div style="min-width:0">
-                                    <div class="prof-item-title">${esc(x.judul)}</div>
-                                    <div class="prof-item-sub">${x.attempts}× percobaan · ${x.lastAt ? new Date(x.lastAt).toLocaleDateString('id-ID') : '-'}</div>
-                                </div>
-                                <div style="display:flex;align-items:center;gap:10px;flex-shrink:0">
-                                    <span class="prof-score ${x.best >= 80 ? 'good' : ''}">Skor ${x.best}</span>
-                                    ${quizMap.has(x.id) ? `<a class="btn sm ghost" href="#quiz/${esc(x.id)}">Ulangi</a>` : ''}
-                                </div>
-                            </div>
-                        `).join('')}
-                        ${[...examDone.values()].map(ex => `
-                            <div class="prof-item">
-                                <div style="min-width:0">
-                                    <div class="prof-item-title">${esc(ex.judul)}</div>
-                                    <div class="prof-item-sub">Ujian · ${ex.created_at ? new Date(ex.created_at).toLocaleDateString('id-ID') : '-'}</div>
-                                </div>
-                                <span class="prof-score exam">✓ Dikumpulkan</span>
-                            </div>
-                        `).join('')}
-                    </div>
-                ` : `<div class="empty" style="padding:24px">Belum ada quiz yang dikerjakan. Yuk mulai latihan di tab <b>Quiz</b>!</div>`}
-            </div>
-        `;
+        profResultsCache = rows || [];
+        profResultsEmail = st.email;
+        renderProfilStatsArea(profResultsCache);
     });
 }
 
@@ -1566,7 +1624,14 @@ route();
 Store.sync(cloud => {
     isCloudSyncing = false;
     if (cloud) D = cloud;
-    if (!run) route();
+    if (run) return;
+    const curPage = ((location.hash || '#home').slice(1).split('/')[0]) || 'home';
+    if (curPage === 'profil') {
+        if (profResultsCache !== null) renderProfilStatsArea(profResultsCache);
+        return;
+    }
+    if (curPage === 'simulasi') return;
+    route();
 });
 
 function closeExamNavModal() {
