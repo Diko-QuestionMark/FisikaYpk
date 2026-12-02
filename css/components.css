@@ -416,6 +416,7 @@
 }
 
 .crud-thumb {
+  position: relative;
   width: 96px;
   align-self: stretch;
   display: flex;
@@ -427,6 +428,8 @@
 }
 
 .crud-thumb img {
+  position: absolute;
+  inset: 0;
   width: 100%;
   height: 100%;
   object-fit: cover;
@@ -1476,30 +1479,23 @@
 
 
 
-.status-btn-group { display: flex; gap: 4px; }
-
-
+.status-btn-group { display: flex; gap: 6px; }
 
 .status-btn {
-
-  padding: 4px 10px;
-
+  min-width: 38px;
+  height: 38px;
+  padding: 0 12px;
   border: 1px solid var(--border);
-
   background: var(--surface);
-
-  border-radius: 6px;
-
-  font-size: 13px;
-
+  border-radius: 9px;
+  font-size: 14px;
   font-weight: 700;
-
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   cursor: pointer;
-
   color: var(--text-muted);
-
   transition: all 0.15s;
-
 }
 
 
@@ -1891,7 +1887,7 @@
 
   .absen-stat-count { font-size: 16px; }
 
-  .status-btn { padding: 4px 8px; font-size: 12px; }
+  .status-btn { min-width: 34px; height: 34px; padding: 0 10px; font-size: 13px; }
 
   .badge { font-size: 11px; padding: 2px 7px; }
 

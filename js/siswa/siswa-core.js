@@ -191,9 +191,10 @@ function cards(l, t, emptyMsg) {
         const estMenit = x.durasi !== undefined ? (x.durasi || 'Bebas') : Math.max(5, Math.round(soalCount * 1.5));
         const extVis = !isNative ? getExternalQuizVisual(x.link) : null;
         const linkedMateri = (D.materi || []).find(m => m.quizId === x.id && m.gambar && String(m.gambar).trim());
+        const coverSrc = (x.gambar && String(x.gambar).trim()) || (linkedMateri && String(linkedMateri.gambar).trim()) || '';
         const art = getMateriArt({
             topik: x.topik || (linkedMateri && linkedMateri.topik) || 'umum',
-            gambar: linkedMateri ? String(linkedMateri.gambar).trim() : ''
+            gambar: coverSrc
         });
 
         const topikId = typeof normalizeTopik === 'function' ? normalizeTopik(x.topik) : (x.topik || '');
@@ -1023,7 +1024,6 @@ function quizIntro(q) {
                     <div style="font-size:15px;font-weight:700;color:var(--text)">${esc(linkedStudent.nama)} · ${esc(klsTxt)}</div>
                     <div style="font-size:12px;color:var(--text-muted)">${esc(linkedStudent.email)}</div>
                 </div>
-                ${q.examMode ? '' : `<button type="button" class="btn sm ghost" onclick="StudentAuth.logout();quizIntro(D.quiz.find(x=>x.id==='${q.id}'))">Ganti Akun</button>`}
             </div>`;
     } else if (rawSession && rawSession.email) {
         identSectionHtml = buildBindFormHtml('intro');
@@ -1050,10 +1050,11 @@ function quizIntro(q) {
     }
 
     const linkedMateriIntro = (D.materi || []).find(m => m.quizId === q.id && m.gambar && String(m.gambar).trim());
+    const coverIntro = (q.gambar && String(q.gambar).trim()) || (linkedMateriIntro && String(linkedMateriIntro.gambar).trim()) || '';
     const introIcon = getQuizTopicIcon(q.topik);
-    const introBgHtml = linkedMateriIntro
+    const introBgHtml = coverIntro
         ? `<div class="quiz-bg-layer quiz-intro-bg">
-               <img src="${esc(String(linkedMateriIntro.gambar).trim())}" alt="" loading="lazy" />
+               <img src="${esc(coverIntro)}" alt="" loading="lazy" />
                <div class="quiz-bg-fade"></div>
            </div>`
         : `<div class="quiz-bg-layer quiz-intro-bg is-pastel" style="--qb-bg:${introIcon.bg}">

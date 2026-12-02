@@ -178,6 +178,56 @@ exports.handler = async (event) => {
       return jsonRes(200, { ok: true });
     }
 
+    if (action === 'promote_class') {
+      const fromKelas = String(body.fromKelas || '').trim();
+      const toKelas = String(body.toKelas || '').trim();
+      const mode = body.mode === 'replace' ? 'replace' : 'merge';
+      const names = Array.isArray(body.names) ? body.names.map(n => String(n || '').trim().toLowerCase()).filter(Boolean) : null;
+      if (!fromKelas || !toKelas || fromKelas.toLowerCase() === toKelas.toLowerCase()) {
+        return jsonRes(400, { error: 'Kelas asal dan tujuan tidak valid.' });
+      }
+      if (names && !names.length) {
+        return jsonRes(400, { error: 'Pilih minimal 1 siswa untuk dipindahkan.' });
+      }
+      if (mode === 'replace' && !names) {
+        await neonQuery('DELETE FROM student_accounts WHERE LOWER(kelas) = LOWER($1);', [toKelas]);
+      } else if (names) {
+        await neonQuery(
+          `DELETE FROM student_accounts
+           WHERE LOWER(kelas) = LOWER($1)
+             AND LOWER(nama) = ANY($3::text[])
+             AND LOWER(nama) IN (SELECT LOWER(nama) FROM student_accounts WHERE LOWER(kelas) = LOWER($2));`,
+          [fromKelas, toKelas, names]
+        );
+      } else {
+        await neonQuery(
+          `DELETE FROM student_accounts
+           WHERE LOWER(kelas) = LOWER($1)
+             AND LOWER(nama) IN (SELECT LOWER(nama) FROM student_accounts WHERE LOWER(kelas) = LOWER($2));`,
+          [fromKelas, toKelas]
+        );
+      }
+      if (names) {
+        await neonQuery(
+          'UPDATE student_accounts SET kelas = $2 WHERE LOWER(kelas) = LOWER($1) AND LOWER(nama) = ANY($3::text[]);',
+          [fromKelas, toKelas, names]
+        );
+      } else {
+        await neonQuery(
+          'UPDATE student_accounts SET kelas = $2 WHERE LOWER(kelas) = LOWER($1);',
+          [fromKelas, toKelas]
+        );
+      }
+      return jsonRes(200, { ok: true });
+    }
+
+    if (action === 'reset_class') {
+      const kelas = String(body.kelas || '').trim();
+      if (!kelas) return jsonRes(400, { error: 'Nama kelas diperlukan.' });
+      await neonQuery('DELETE FROM student_accounts WHERE LOWER(kelas) = LOWER($1);', [kelas]);
+      return jsonRes(200, { ok: true });
+    }
+
     return jsonRes(400, { error: 'Action tidak dikenal.' });
   } catch (err) {
     return jsonRes(400, { error: err.message || 'Terjadi kesalahan autentikasi.' });

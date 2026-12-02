@@ -345,6 +345,16 @@ const StudentAuth = {
     async unlinkAccount(params) {
         await this.call({ action: 'unlink', ...params });
         return true;
+    },
+
+    async promoteClass(fromKelas, toKelas, mode = 'merge', names = null) {
+        await this.call({ action: 'promote_class', fromKelas, toKelas, mode, names });
+        return true;
+    },
+
+    async resetClass(kelas) {
+        await this.call({ action: 'reset_class', kelas });
+        return true;
     }
 };
 

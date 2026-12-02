@@ -56,6 +56,22 @@ function getExternalQuizVisual(link) {
     };
 }
 
+function toggleQuizExamType(id) {
+  const q = (D.quiz || []).find((x) => x.id === id);
+  if (!q || q.tipe !== "native") return;
+  const toExam = !q.examMode;
+  const msg = toExam
+    ? `Ubah "${q.judul || "Kuis"}" menjadi Ujian? (Pindah ke tab Ujian dan hanya bisa diakses lewat link/QR.)`
+    : `Ubah "${q.judul || "Ujian"}" menjadi Quiz? (Pindah ke tab Quiz latihan.)`;
+  if (!confirm(msg)) return;
+  q.examMode = toExam;
+  q.linkOnly = toExam;
+  q.updatedAt = Date.now();
+  save();
+  draw();
+  toast(toExam ? "Dipindahkan ke tab Ujian" : "Dipindahkan ke tab Quiz");
+}
+
 function shareQuizFromList(id) {
   const item = (D.quiz || []).find((x) => x.id === id);
   if (!item) return;
@@ -103,8 +119,9 @@ function pQuiz() {
         const extVis = x.tipe !== "native" ? getExternalQuizVisual(x.link) : null;
         const iconVis = extVis || topikVis;
         const linkedMateri = (D.materi || []).find((m) => m.quizId === x.id && m.gambar && String(m.gambar).trim());
-        const thumbHtml = linkedMateri
-          ? `<img src="${esc(String(linkedMateri.gambar).trim())}" alt="" style="width:100%;height:100%;object-fit:cover;display:block">`
+        const coverSrc = (x.gambar && String(x.gambar).trim()) || (linkedMateri && String(linkedMateri.gambar).trim()) || "";
+        const thumbHtml = coverSrc
+          ? `<img src="${esc(coverSrc)}" alt="" style="width:100%;height:100%;object-fit:cover;display:block">`
           : iconVis.svg;
         const isPub = x.published !== false;
         const tipeText = x.tipe === "native" ? `${x.soal.length} soal` : extVis.label;
@@ -130,6 +147,7 @@ function pQuiz() {
               <button type="button" class="crud-menu-btn" onclick="toggleCrudMenu(this,event)" title="Aksi" aria-label="Menu aksi">${ICON_MORE}</button>
               <div class="crud-menu-pop">
                 <button type="button" class="crud-menu-item" onclick="closeCrudMenus();toggleQuizPublish('${x.id}')">${isUjianTab ? (isPub ? "🔒 Tutup Akses" : "🔓 Buka Akses") : (isPub ? "🙈 Sembunyikan" : "👁️ Tampilkan")}</button>
+                ${x.tipe === "native" ? `<button type="button" class="crud-menu-item" onclick="closeCrudMenus();toggleQuizExamType('${x.id}')">${isUjianTab ? "🔄 Jadikan Quiz" : "🔄 Jadikan Ujian"}</button>` : ""}
                 <button type="button" class="crud-menu-item" onclick="closeCrudMenus();shareQuizFromList('${x.id}')">🔗 Bagikan</button>
                 <button type="button" class="crud-menu-item" onclick="closeCrudMenus();edit='${x.id}';draw()">✏️ Ubah</button>
                 <button type="button" class="crud-menu-item danger" onclick="closeCrudMenus();del('quiz','${x.id}')">🗑️ Hapus</button>
@@ -290,6 +308,22 @@ function pQuiz() {
         </div>
         <label>Deskripsi</label>
         <textarea id="desc" rows="3" placeholder="Deskripsi ${itemNoun}" style="min-height:80px">${esc(Q.deskripsi)}</textarea>
+
+        <div style="margin-top:14px">
+          <label style="margin-top:0">Gambar Sampul <span style="font-weight:500;color:var(--text-muted);font-size:12px">(opsional)</span></label>
+          <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+            <div id="quiz_sampul_chip" style="display:${String(Q.gambar || "").startsWith("data:") ? "inline-flex" : "none"};align-items:center;gap:8px;flex:1;min-width:180px;height:44px;box-sizing:border-box;padding:0 12px;background:var(--bg);border:1px solid var(--border);border-radius:10px;font-size:13px;font-weight:600;color:var(--text)">
+              <img id="quiz_sampul_chip_img" src="${String(Q.gambar || "").startsWith("data:") ? esc(Q.gambar) : ""}" alt="" style="width:28px;height:28px;border-radius:6px;object-fit:cover">
+              <span>✓ Sampul terpasang</span>
+            </div>
+            <input id="quiz_gambar_sampul" value="${esc(Q.gambar || "")}" placeholder="Path (aset/...) atau URL gambar sampul..." style="flex:1;min-width:180px;height:44px;box-sizing:border-box;display:${String(Q.gambar || "").startsWith("data:") ? "none" : "block"}" oninput="refreshQuizSampulUI()">
+            <label class="btn sm ghost" style="margin:0;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:6px;height:44px;box-sizing:border-box;padding:0 14px">
+              📁 Unggah
+              <input type="file" id="quiz_file_sampul" accept="image/*" hidden onchange="handleQuizGambarUpload(this)">
+            </label>
+            <button type="button" id="quiz_btn_hapus_sampul" class="btn sm ghost" onclick="hapusQuizGambarSampul()" title="Hapus gambar sampul" style="color:var(--danger);height:44px;box-sizing:border-box;padding:0 14px;align-items:center;justify-content:center;display:${Q.gambar ? "inline-flex" : "none"}">Hapus</button>
+          </div>
+        </div>
       </div>
 
       <!-- Soal Cards -->
@@ -888,6 +922,52 @@ function setKunciJawaban(soalIdx, kunciIdx) {
   draw();
 }
 
+function handleQuizGambarUpload(input) {
+  const file = input.files && input.files[0];
+  if (!file) return;
+  if (file.size > 500 * 1024) {
+    if (typeof toast === "function") toast("Ukuran gambar melebihi batas 500 KB");
+    alert("Ukuran gambar melebihi batas 500 KB. Silakan pilih gambar yang lebih kecil (maksimal 500 KB).");
+    input.value = "";
+    return;
+  }
+  const reader = new FileReader();
+  reader.onload = (e) => {
+    const inp = document.getElementById("quiz_gambar_sampul");
+    if (inp) {
+      inp.value = e.target.result;
+      Q.gambar = e.target.result;
+      refreshQuizSampulUI();
+      if (typeof toast === "function") toast("Gambar berhasil dimuat");
+    }
+  };
+  reader.readAsDataURL(file);
+}
+
+function refreshQuizSampulUI() {
+  const inp = document.getElementById("quiz_gambar_sampul");
+  const chip = document.getElementById("quiz_sampul_chip");
+  const chipImg = document.getElementById("quiz_sampul_chip_img");
+  const btnDel = document.getElementById("quiz_btn_hapus_sampul");
+  if (!inp) return;
+  const val = (inp.value || "").trim();
+  const isData = val.startsWith("data:");
+  if (chip) chip.style.display = isData ? "inline-flex" : "none";
+  if (chipImg && isData) chipImg.src = val;
+  inp.style.display = isData ? "none" : "block";
+  if (btnDel) btnDel.style.display = val ? "inline-flex" : "none";
+  if (Q) Q.gambar = val;
+}
+
+function hapusQuizGambarSampul() {
+  const inp = document.getElementById("quiz_gambar_sampul");
+  const fileInp = document.getElementById("quiz_file_sampul");
+  if (inp) inp.value = "";
+  if (fileInp) fileInp.value = "";
+  if (Q) Q.gambar = "";
+  refreshQuizSampulUI();
+}
+
 function sync() {
   if (!Q) return;
   if ($("#j")) Q.judul = $("#j").value;
@@ -895,6 +975,7 @@ function sync() {
   if ($("#kelas_quiz")) Q.kelas = normalizeKelasLevel($("#kelas_quiz").value);
   if ($("#quiz_published")) Q.published = $("#quiz_published").checked;
   if ($("#desc")) Q.deskripsi = $("#desc").value;
+  if ($("#quiz_gambar_sampul")) Q.gambar = $("#quiz_gambar_sampul").value.trim();
   if ($("#set_tipe")) Q.tipe = $("#set_tipe").value;
   if ($("#set_link")) Q.link = $("#set_link").value;
   if ($("#set_durasi")) Q.durasi = +$("#set_durasi").value;
@@ -1140,7 +1221,7 @@ function pNilai() {
     .reverse()
     .filter((q) => q.tipe === "native")
     .forEach((q) => {
-      quizMeta.set(q.id, { id: q.id, judul: q.judul || "Tanpa Judul", topik: q.topik || "Umum", examMode: !!q.examMode });
+      quizMeta.set(q.id, { id: q.id, judul: q.judul || "Tanpa Judul", topik: q.topik || "Umum", examMode: !!q.examMode, gambar: q.gambar || "" });
     });
   (nilaiRows || []).forEach((r) => {
     if (r.quiz_id && !quizMeta.has(r.quiz_id)) {
@@ -1166,8 +1247,9 @@ function pNilai() {
           : { bg: "var(--primary-soft)", color: "var(--primary)", svg: "🏆" };
         const safeId = esc(q.id).replace(/'/g, "\\'");
         const linkedMateri = (D.materi || []).find((m) => m.quizId === q.id && m.gambar && String(m.gambar).trim());
-        const thumbHtml = linkedMateri
-          ? `<img src="${esc(String(linkedMateri.gambar).trim())}" alt="" style="width:100%;height:100%;object-fit:cover;display:block">`
+        const coverSrc = (q.gambar && String(q.gambar).trim()) || (linkedMateri && String(linkedMateri.gambar).trim()) || "";
+        const thumbHtml = coverSrc
+          ? `<img src="${esc(coverSrc)}" alt="" style="width:100%;height:100%;object-fit:cover;display:block">`
           : vis.svg;
 
         return `

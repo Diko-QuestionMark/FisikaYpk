@@ -145,6 +145,149 @@ async function resetAkunSiswa(email, nama) {
   }
 }
 
+function closePromoteModal() {
+  const el = document.getElementById("promote_kelas_modal");
+  if (el) el.remove();
+}
+
+function openPromoteKelasModal(fromKls) {
+  closePromoteModal();
+  const srcList = (D.kelas_siswa && D.kelas_siswa[fromKls]) || [];
+  if (!srcList.length) return toast("Kelas ini belum memiliki siswa.");
+
+  const targets = getKelasList().filter((k) => k !== fromKls);
+  if (!targets.length) return toast("Buat kelas tujuan terlebih dahulu.");
+
+  const labelFrom = /^kelas\b/i.test(fromKls) ? fromKls : `Kelas ${fromKls}`;
+  const el = document.createElement("div");
+  el.id = "promote_kelas_modal";
+  el.className = "qe-modal-backdrop";
+  el.onclick = (e) => { if (e.target === el) closePromoteModal(); };
+  el.innerHTML = `
+    <div class="qe-modal-box" style="max-width:480px">
+      <div class="qe-modal-header" style="margin-bottom:10px">
+        <h3 class="qe-modal-title">Pindahkan Siswa</h3>
+        <button type="button" class="qe-modal-close" onclick="closePromoteModal()" title="Tutup">✕</button>
+      </div>
+      <div style="font-size:13px;color:var(--text-muted);margin-bottom:12px">
+        Pilih siswa dari <b>${esc(labelFrom)}</b> yang akan dipindahkan (beserta akun Google-nya).
+      </div>
+      <label style="margin-top:0">Kelas Tujuan</label>
+      <select id="promote_target_sel" style="margin-bottom:12px">
+        ${targets.map((k) => {
+          const cnt = ((D.kelas_siswa && D.kelas_siswa[k]) || []).length;
+          const lbl = /^kelas\b/i.test(k) ? k : `Kelas ${k}`;
+          return `<option value="${esc(k)}">${esc(lbl)}${cnt ? ` (${cnt} siswa)` : " (Kosong)"}</option>`;
+        }).join("")}
+      </select>
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px">
+        <input type="text" id="promote_search" placeholder="Cari nama siswa..." style="flex:1;height:36px;padding:0 10px;font-size:13px">
+        <button type="button" class="btn sm ghost" id="promote_toggle_all" style="white-space:nowrap">Pilih Semua</button>
+      </div>
+      <div id="promote_student_list" style="max-height:220px;overflow-y:auto;border:1px solid var(--border);border-radius:10px;padding:6px;background:var(--bg);display:flex;flex-direction:column;gap:4px">
+        ${srcList.map((nama, idx) => `
+          <label class="promote-row" data-name="${esc(nama.toLowerCase())}" style="display:flex;align-items:center;gap:8px;padding:6px 8px;border-radius:8px;cursor:pointer;margin:0;font-size:13.5px;font-weight:600;background:var(--surface);border:1px solid var(--border)">
+            <input type="checkbox" class="promote-chk" value="${idx}" style="width:16px;height:16px;margin:0;flex-shrink:0">
+            <span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(nama)}</span>
+          </label>
+        `).join("")}
+      </div>
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:14px">
+        <span id="promote_sel_count" style="font-size:12.5px;font-weight:700;color:var(--text-muted)">0 siswa dipilih</span>
+        <div style="display:flex;gap:8px">
+          <button type="button" class="btn ghost" onclick="closePromoteModal()">Batal</button>
+          <button type="button" class="btn" id="promote_submit_btn" disabled>Pindahkan</button>
+        </div>
+      </div>
+    </div>`;
+  document.body.appendChild(el);
+
+  const targetSel = el.querySelector("#promote_target_sel");
+  const searchIn = el.querySelector("#promote_search");
+  const toggleAllBtn = el.querySelector("#promote_toggle_all");
+  const countEl = el.querySelector("#promote_sel_count");
+  const submitBtn = el.querySelector("#promote_submit_btn");
+  const chks = [...el.querySelectorAll(".promote-chk")];
+
+  const updateCount = () => {
+    const n = chks.filter((c) => c.checked).length;
+    countEl.textContent = `${n} siswa dipilih`;
+    submitBtn.disabled = n === 0;
+    submitBtn.textContent = n ? `Pindahkan (${n})` : "Pindahkan";
+    toggleAllBtn.textContent = n === chks.length ? "Batal Pilih" : "Pilih Semua";
+  };
+
+  chks.forEach((c) => { c.onchange = updateCount; });
+  toggleAllBtn.onclick = () => {
+    const allChecked = chks.every((c) => c.checked);
+    chks.forEach((c) => {
+      if (c.closest(".promote-row").style.display !== "none") c.checked = !allChecked;
+    });
+    updateCount();
+  };
+  searchIn.oninput = () => {
+    const q = searchIn.value.toLowerCase().trim();
+    el.querySelectorAll(".promote-row").forEach((row) => {
+      row.style.display = !q || row.dataset.name.includes(q) ? "flex" : "none";
+    });
+  };
+
+  submitBtn.onclick = async () => {
+    const pickedIdx = new Set(chks.filter((c) => c.checked).map((c) => +c.value));
+    if (!pickedIdx.size) return;
+    const movedNames = srcList.filter((_, i) => pickedIdx.has(i));
+    const remainNames = srcList.filter((_, i) => !pickedIdx.has(i));
+    const toKls = targetSel.value;
+
+    submitBtn.disabled = true;
+    submitBtn.textContent = "Memindahkan...";
+
+    D.kelas_siswa = D.kelas_siswa || {};
+    const existingTarget = D.kelas_siswa[toKls] || [];
+    const seen = new Set(existingTarget.map((n) => n.toLowerCase()));
+    const mergedTarget = [...existingTarget];
+    movedNames.forEach((n) => {
+      if (!seen.has(n.toLowerCase())) {
+        seen.add(n.toLowerCase());
+        mergedTarget.push(n);
+      }
+    });
+    D.kelas_siswa[toKls] = mergedTarget;
+    D.kelas_siswa[fromKls] = remainNames;
+    save();
+
+    if (typeof StudentAuth !== "undefined") {
+      try {
+        await StudentAuth.promoteClass(fromKls, toKls, "merge", movedNames);
+        studentAccountsLoaded = false;
+      } catch (e) {}
+    }
+
+    closePromoteModal();
+    draw();
+    toast(`${movedNames.length} siswa dipindahkan ke ${toKls}`);
+  };
+}
+
+async function kosongkanResetKelas(kls) {
+  const cnt = ((D.kelas_siswa && D.kelas_siswa[kls]) || []).length;
+  const label = /^kelas\b/i.test(kls) ? kls : `Kelas ${kls}`;
+  if (!confirm(`Kosongkan ${cnt} siswa di ${label} dan putuskan semua akun Google-nya?`)) return;
+  D.kelas_siswa = D.kelas_siswa || {};
+  D.kelas_siswa[kls] = [];
+  save();
+  if (typeof StudentAuth !== "undefined") {
+    try {
+      await StudentAuth.resetClass(kls);
+      studentAccountsCache = studentAccountsCache.filter(
+        (a) => String(a.kelas || "").toLowerCase() !== String(kls || "").toLowerCase()
+      );
+    } catch (e) {}
+  }
+  draw();
+  toast(`${label} dikosongkan & akun direset`);
+}
+
 function renderSiswaGrid(list, q) {
   const kw = String(q || "").toLowerCase().trim();
   const indexed = list.map((nama, idx) => ({ no: idx + 1, nama }));
@@ -213,6 +356,8 @@ function pSiswa() {
                   <button type="button" class="crud-menu-btn" onclick="toggleCrudMenu(this,event)" title="Aksi" aria-label="Menu aksi">${ICON_MORE}</button>
                   <div class="crud-menu-pop">
                     <button type="button" class="crud-menu-item" onclick="closeCrudMenus();bukaKelasSiswa('${safeK}','edit')">✏️ Edit Siswa</button>
+                    ${count ? `<button type="button" class="crud-menu-item" onclick="closeCrudMenus();openPromoteKelasModal('${safeK}')">↗️ Pindahkan Siswa</button>` : ""}
+                    ${count ? `<button type="button" class="crud-menu-item" onclick="closeCrudMenus();kosongkanResetKelas('${safeK}')">🧹 Kosongkan &amp; Reset</button>` : ""}
                     <button type="button" class="crud-menu-item danger" onclick="closeCrudMenus();hapusKelas('${safeK}')">🗑️ Hapus Kelas</button>
                   </div>
                 </div>
@@ -281,7 +426,7 @@ function pSiswa() {
         <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
           <div style="display:inline-flex;background:var(--bg);padding:3px;border-radius:10px;border:1px solid var(--border)">
             <button type="button" onclick="siswaViewMode='list';draw()" style="border:0;border-radius:7px;padding:6px 12px;font:inherit;font-size:12.5px;font-weight:700;cursor:pointer;background:${siswaViewMode === "list" ? "var(--surface)" : "transparent"};color:${siswaViewMode === "list" ? "var(--text)" : "var(--text-muted)"};box-shadow:${siswaViewMode === "list" ? "0 1px 3px rgba(0,0,0,0.08)" : "none"}">Daftar</button>
-            <button type="button" onclick="siswaViewMode='edit';draw()" style="border:0;border-radius:7px;padding:6px 12px;font:inherit;font-size:12.5px;font-weight:700;cursor:pointer;background:${siswaViewMode === "edit" ? "var(--surface)" : "transparent"};color:${siswaViewMode === "edit" ? "var(--text)" : "var(--text-muted)"};box-shadow:${siswaViewMode === "edit" ? "0 1px 3px rgba(0,0,0,0.08)" : "none"}">Edit Massal</button>
+            <button type="button" onclick="siswaViewMode='edit';draw()" style="border:0;border-radius:7px;padding:6px 12px;font:inherit;font-size:12.5px;font-weight:700;cursor:pointer;background:${siswaViewMode === "edit" ? "var(--surface)" : "transparent"};color:${siswaViewMode === "edit" ? "var(--text)" : "var(--text-muted)"};box-shadow:${siswaViewMode === "edit" ? "0 1px 3px rgba(0,0,0,0.08)" : "none"}">Edit</button>
           </div>
           <button type="button" class="crud-btn-icon del" onclick="hapusKelas('${safeCur}')" title="Hapus Kelas">${ICON_TRASH}</button>
         </div>
