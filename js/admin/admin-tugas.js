@@ -18,10 +18,10 @@ async function loadTugasSubmissions(force = false) {
   tugasSubLoading = true;
   try {
     tugasSubCache = await TugasAPI.listSubmissions();
-    tugasSubLoaded = true;
   } catch (e) {
     tugasSubCache = [];
   } finally {
+    tugasSubLoaded = true;
     tugasSubLoading = false;
     if (tab === "tugas") draw();
   }
@@ -46,7 +46,7 @@ function formatDeadline(val) {
   if (!val) return "Tanpa tenggat";
   const d = new Date(val);
   if (Number.isNaN(d.getTime())) return String(val);
-  return d.toLocaleString("id-ID", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
+  return d.toLocaleString("id-ID", { weekday: "long", day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
 }
 
 function hapusTugas(id) {
@@ -95,7 +95,7 @@ function pTugas() {
               <div class="crud-card-sub">${tugasForKls.length} tugas · ${siswaCount} siswa</div>
             </div>
             <div class="crud-actions">
-              <span style="font-size:13px;font-weight:700;color:var(--primary)">Buka →</span>
+              <button type="button" class="btn sm ghost" onclick="event.stopPropagation();openTugasKelas('${safeK}')">Buka →</button>
             </div>
           </div>
         </div>`;
@@ -271,22 +271,17 @@ function pTugas() {
       : `<span class="badge" style="background:#fef3c7;color:#b45309;font-weight:700">Belum dinilai</span>`;
 
     return `
-      <div class="crud-card" style="cursor:pointer" onclick="openGradeTugasModal('${safeSubId}')">
-        <div class="crud-card-main">
-          <div class="crud-card-left">
-            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
-              <h3 class="crud-card-title">${esc(s.nama)}</h3>
-              <span class="badge">${esc(s.kelas)}</span>
-              ${gradeBadge}
-            </div>
-            <div class="crud-card-sub">${files.length} lampiran · Dikirim ${esc(tgl)}${s.catatan_siswa ? ` · "${esc(s.catatan_siswa)}"` : ""}</div>
-          </div>
-          <div class="crud-actions">
-            <button type="button" class="btn sm">Periksa &amp; Nilai</button>
-          </div>
+      <div onclick="openGradeTugasModal('${safeSubId}')" style="display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 14px;background:var(--bg);border:1px solid var(--border);border-radius:10px;cursor:pointer;transition:border-color 0.15s ease" onmouseover="this.style.borderColor='var(--primary)'" onmouseout="this.style.borderColor='var(--border)'">
+        <div style="min-width:0;flex:1">
+          <b style="display:block;font-size:14px;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis" title="${esc(s.nama)}">${esc(s.nama)}</b>
+          <div style="font-size:12px;color:var(--text-muted);margin-top:2px">${files.length} lampiran · ${esc(tgl)}</div>
+          <div style="margin-top:6px">${gradeBadge}</div>
         </div>
+        <span style="font-size:13px;font-weight:700;color:var(--primary);white-space:nowrap;flex-shrink:0">Periksa →</span>
       </div>`;
   }).join("");
+
+  const totalSiswaKls = curTugasKls ? ((D.kelas_siswa && D.kelas_siswa[curTugasKls]) || []).length : 0;
 
   return `
     ${renderBreadcrumb([
@@ -294,18 +289,17 @@ function pTugas() {
       { label: klsLabel, onClick: "curTugasId=null;draw()" },
       { label: item.judul }
     ])}
-    <div class="panel" style="margin-bottom:16px">
-      <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap">
+    <div class="panel" style="margin-bottom:16px;padding:18px 20px">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap">
         <div>
           <h3 style="margin:0 0 4px;font-size:18px">${esc(item.judul)}</h3>
-          <div style="font-size:13px;color:var(--text-muted)">${esc(klsLabel)} · Tenggat: ${esc(formatDeadline(item.deadline))} · <b>${subsInKelas.length}</b> sudah mengumpulkan</div>
+          <div style="font-size:13px;color:var(--text-muted)">Tenggat: ${esc(formatDeadline(item.deadline))} · <b>${subsInKelas.length}${totalSiswaKls ? ` / ${totalSiswaKls}` : ""}</b> mengumpulkan</div>
         </div>
         <div class="row" style="gap:8px">
           <button type="button" class="btn sm ghost" onclick="loadTugasSubmissions(true)">↻ Refresh</button>
           <button type="button" class="btn sm" onclick="tugasViewMode='edit';draw()">✏️ Edit Tugas</button>
         </div>
       </div>
-      ${item.deskripsi ? `<p style="margin:12px 0 0;font-size:14px;color:var(--text-muted);white-space:pre-line">${esc(item.deskripsi)}</p>` : ""}
     </div>
 
     <div class="crud-header" style="margin-bottom:14px">
@@ -315,10 +309,12 @@ function pTugas() {
       </div>
     </div>
 
-    <h4 style="margin:0 0 10px;font-size:14.5px">Sudah Mengumpulkan (${subsFiltered.length})</h4>
-    <div class="crud-card-list" style="margin-bottom:22px">
-      ${tugasSubLoading ? `<div class="crud-empty">Memuat pengumpulan tugas...</div>` : (subCards || `<div class="crud-empty">Belum ada siswa yang mengumpulkan tugas ini.</div>`)}
-    </div>
+    <details open style="background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:12px 16px;margin-bottom:14px">
+      <summary style="cursor:pointer;font-weight:700;font-size:14px;color:var(--text)">Sudah Mengumpulkan (${subsFiltered.length} siswa)</summary>
+      <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:10px;margin-top:12px">
+        ${tugasSubLoading ? `<div style="font-size:13.5px;color:var(--text-muted)">Memuat pengumpulan tugas...</div>` : (subCards || `<div style="font-size:13.5px;color:var(--text-muted)">Belum ada siswa yang mengumpulkan tugas ini.</div>`)}
+      </div>
+    </details>
 
     ${notSubmitted.length ? `
       <details style="background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:12px 16px">

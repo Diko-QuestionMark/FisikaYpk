@@ -72,6 +72,32 @@ function signCloudinaryParams(params, apiSecret) {
   return crypto.createHash('sha1').update(sorted + apiSecret).digest('hex');
 }
 
+async function deleteCloudinaryAsset(file) {
+  const cloudName = process.env.CLOUDINARY_CLOUD_NAME;
+  const apiKey = process.env.CLOUDINARY_API_KEY;
+  const apiSecret = process.env.CLOUDINARY_API_SECRET;
+  if (!cloudName || !apiKey || !apiSecret || !file || !file.publicId) return;
+
+  const resourceType = file.resourceType === 'raw' ? 'raw' : 'image';
+  const timestamp = Math.floor(Date.now() / 1000);
+  const signature = signCloudinaryParams({ public_id: file.publicId, timestamp }, apiSecret);
+
+  const body = new URLSearchParams({
+    public_id: file.publicId,
+    api_key: apiKey,
+    timestamp: String(timestamp),
+    signature
+  });
+
+  try {
+    await fetch(`https://api.cloudinary.com/v1_1/${encodeURIComponent(cloudName)}/${resourceType}/destroy`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: body.toString()
+    });
+  } catch (e) {}
+}
+
 exports.handler = async (event) => {
   if (event.httpMethod !== 'POST') {
     return jsonRes(405, { error: 'Method Not Allowed' });
@@ -138,6 +164,11 @@ exports.handler = async (event) => {
       const id = `${tugasId}__${email}`;
       const now = Date.now();
 
+      const prevRows = await neonQuery('SELECT files FROM tugas_submissions WHERE id = $1 LIMIT 1;', [id]);
+      const prevFiles = (prevRows.length && Array.isArray(prevRows[0].files)) ? prevRows[0].files : [];
+      const newIds = new Set(files.map((f) => f.publicId).filter(Boolean));
+      const removedFiles = prevFiles.filter((f) => f && f.publicId && !newIds.has(f.publicId));
+
       await neonQuery(
         `INSERT INTO tugas_submissions (id, tugas_id, email, kelas, nama, files, catatan_siswa, submitted_at)
          VALUES ($1, $2, $3, $4, $5, $6::jsonb, $7, $8)
@@ -149,6 +180,8 @@ exports.handler = async (event) => {
            submitted_at = EXCLUDED.submitted_at;`,
         [id, tugasId, email, kelas, nama, JSON.stringify(files), catatanSiswa, now]
       );
+
+      await Promise.all(removedFiles.map((f) => deleteCloudinaryAsset(f)));
 
       const saved = await neonQuery('SELECT * FROM tugas_submissions WHERE id = $1 LIMIT 1;', [id]);
       return jsonRes(200, { ok: true, submission: saved[0] || null });
@@ -195,6 +228,9 @@ exports.handler = async (event) => {
     if (action === 'delete_submission') {
       const id = String(body.id || '').trim();
       if (!id) return jsonRes(400, { error: 'ID pengumpulan tidak valid.' });
+      const prevRows = await neonQuery('SELECT files FROM tugas_submissions WHERE id = $1 LIMIT 1;', [id]);
+      const prevFiles = (prevRows.length && Array.isArray(prevRows[0].files)) ? prevRows[0].files : [];
+      await Promise.all(prevFiles.map((f) => deleteCloudinaryAsset(f)));
       await neonQuery('DELETE FROM tugas_submissions WHERE id = $1;', [id]);
       return jsonRes(200, { ok: true });
     }

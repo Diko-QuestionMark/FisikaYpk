@@ -206,6 +206,18 @@
   display: none !important;
 }
 
+.admin-main .crud-card .crud-actions .btn.sm.ghost {
+  background: transparent;
+  color: var(--primary);
+  border-color: transparent;
+  padding: 6px 4px;
+}
+
+.admin-main .crud-card .crud-actions .btn.sm.ghost:hover {
+  background: transparent;
+  color: var(--primary-hover);
+}
+
 /* Panel & Form */
 .panel {
   background: var(--surface);
