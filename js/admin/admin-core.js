@@ -101,6 +101,7 @@ function switchTab(nextTab) {
   if (typeof showQuizSettings !== "undefined") showQuizSettings = false;
   if (typeof shareQuizId !== "undefined") shareQuizId = null;
   if (typeof curNilaiQuizId !== "undefined") curNilaiQuizId = null;
+  if (typeof curTugasKls !== "undefined") curTugasKls = null;
   if (typeof curTugasId !== "undefined") curTugasId = null;
   if (typeof curSiteView !== "undefined") curSiteView = null;
   if (nextTab === "nilai" && typeof loadNilai === "function" && typeof nilaiLoaded !== "undefined" && nilaiLoaded) {

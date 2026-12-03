@@ -1613,8 +1613,8 @@ document.addEventListener('keydown', e => {
 shell(null, [
     ['Materi',   '#materi',   'materi'],
     ['Quiz',     '#quiz',     'quiz'],
-    ['Tugas',    '#tugas',    'tugas'],
     ['Simulasi', '#simulasi', 'simulasi'],
+    ['Tugas',    '#tugas',    'tugas'],
 ]);
 
 document.body.insertAdjacentHTML('beforeend', `
@@ -1631,13 +1631,13 @@ document.body.insertAdjacentHTML('beforeend', `
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="3"/><path d="m9 12 2 2 4-4"/></svg>
             <span>Quiz</span>
         </a>
-        <a href="#tugas">
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><path d="M9 15h6"/><path d="M9 11h6"/></svg>
-            <span>Tugas</span>
-        </a>
         <a href="#simulasi">
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2v4m0 12v4M4.93 4.93l2.83 2.83m8.48 8.48 2.83 2.83M2 12h4m12 0h4M4.93 19.07l2.83-2.83m8.48-8.48 2.83-2.83"/></svg>
             <span>Simulasi</span>
+        </a>
+        <a href="#tugas">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><path d="M9 15h6"/><path d="M9 11h6"/></svg>
+            <span>Tugas</span>
         </a>
     </nav>
 `);

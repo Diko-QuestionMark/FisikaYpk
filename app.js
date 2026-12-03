@@ -439,6 +439,19 @@ function matchKelasFilter(itemKelas, selectedFilter) {
     return ik === 'semua' || ik === f;
 }
 
+function matchTugasKelas(kelasSiswa, targetKelas) {
+    const t = String(targetKelas || '').trim();
+    if (!t || /^semua$/i.test(t)) return true;
+    const clean = (s) => String(s || '').trim().replace(/^kelas\s+/i, '').trim();
+    const cs = clean(kelasSiswa);
+    const ct = clean(t);
+    if (/^(X|XI|XII)$/i.test(ct)) {
+        const m = cs.match(/^(XII|XI|X)(?:\b|[\s\-_])/i);
+        return m ? m[1].toUpperCase() === ct.toUpperCase() : false;
+    }
+    return cs.toLowerCase() === ct.toLowerCase();
+}
+
 const DEFAULT_IMAGES = {
     pengukuran: 'img/default-pengukuran.svg',
     energi: 'img/default-energi.svg',

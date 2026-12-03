@@ -51,16 +51,49 @@ function isTugasPastDeadline(val) {
 function tugas(id) {
     const a = wrapMain();
     const allTugas = (D.tugas || []).filter(x => x && x.published !== false);
-    const st = typeof StudentAuth !== 'undefined' ? StudentAuth.getStudent() : null;
+    const hasAuth = typeof StudentAuth !== 'undefined';
+    const st = hasAuth ? StudentAuth.getStudent() : null;
+    const session = hasAuth ? StudentAuth.get() : null;
 
-    if (st && (!myTugasSubsLoaded || myTugasSubsEmail !== st.email) && !myTugasSubsLoading) {
+    if (!st) {
+        if (session && session.email && typeof buildBindFormHtml === 'function') {
+            a.innerHTML = `
+                <div class="prof-page">
+                    <div class="qbox" style="max-width:480px;margin:24px auto">
+                        <h2 style="margin:0 0 8px;text-align:center">Daftar Tugas Kelas</h2>
+                        <p class="sub" style="margin-bottom:16px;text-align:center">Lengkapi kelas &amp; namamu terlebih dahulu untuk melihat tugas kelasmu.</p>
+                        ${buildBindFormHtml('tugas')}
+                    </div>
+                </div>`;
+            if (typeof wireBindForm === 'function') {
+                wireBindForm('tugas', () => tugas(id), () => tugas(id));
+            }
+        } else {
+            a.innerHTML = `
+                <div class="prof-page">
+                    <div class="qbox" style="text-align:center;max-width:480px;margin:24px auto">
+                        <h2 style="margin:0 0 8px">Daftar Tugas Kelas</h2>
+                        <p class="sub" style="margin-bottom:18px">Masuk dengan akun Google untuk melihat dan mengumpulkan tugas sesuai kelasmu.</p>
+                        <div id="gsi_tugas_slot" style="display:flex;justify-content:center;min-height:44px"></div>
+                    </div>
+                </div>`;
+            if (typeof mountGoogleSignIn === 'function') {
+                mountGoogleSignIn('gsi_tugas_slot', () => tugas(id), (slot) => {
+                    slot.innerHTML = '<div style="font-size:13px;color:var(--text-muted)">Login Google belum dikonfigurasi pada server ini.</div>';
+                });
+            }
+        }
+        return;
+    }
+
+    if ((!myTugasSubsLoaded || myTugasSubsEmail !== st.email) && !myTugasSubsLoading) {
         setTimeout(() => loadMyTugasSubmissions(false), 0);
     }
 
+    const canSeeTugas = (t) => !t.kelas || t.kelas === 'Semua' || (typeof matchTugasKelas === 'function' ? matchTugasKelas(st.kelas, t.kelas) : t.kelas === st.kelas);
+
     if (!id) {
-        const visibleList = st
-            ? allTugas.filter(t => !t.kelas || t.kelas === 'Semua' || (typeof matchKelasFilter === 'function' ? matchKelasFilter(st.kelas, t.kelas) : t.kelas === st.kelas))
-            : allTugas;
+        const visibleList = allTugas.filter(canSeeTugas);
 
         if (!visibleList.length) {
             a.innerHTML = `<div class="empty">${isCloudSyncing ? 'Memuat daftar tugas...' : 'Belum ada tugas untuk saat ini.'}</div>`;
@@ -101,9 +134,9 @@ function tugas(id) {
         return;
     }
 
-    const t = allTugas.find(x => x.id === id);
+    const t = allTugas.find(x => x.id === id && canSeeTugas(x));
     if (!t) {
-        a.innerHTML = `<div class="empty">Tugas tidak ditemukan. <a href="#tugas">Kembali ke daftar tugas</a></div>`;
+        a.innerHTML = `<div class="empty">Tugas tidak ditemukan atau bukan untuk kelasmu. <a href="#tugas">Kembali ke daftar tugas</a></div>`;
         return;
     }
 
@@ -246,4 +279,10 @@ async function submitTugasSiswa(tugasId) {
         if (statusEl) statusEl.textContent = e.message || 'Gagal mengirim tugas.';
         if (btn) { btn.disabled = false; btn.textContent = 'Kirim Tugas'; }
     }
+}
+
+if (typeof StudentAuth !== 'undefined') {
+    StudentAuth.onChange(() => {
+        if ((location.hash || '').startsWith('#tugas')) route();
+    });
 }

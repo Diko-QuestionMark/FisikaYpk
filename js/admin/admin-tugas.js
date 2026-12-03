@@ -1,10 +1,10 @@
-/* Modul Tugas & Pengumpulan Tugas (Foto / PDF via Cloudinary + NeonDB) */
+/* Modul Tugas & Pengumpulan Tugas — Alur: Pilih Kelas → Daftar Tugas → Periksa / Edit */
+let curTugasKls = null;
 let curTugasId = null;
 let tugasViewMode = "submissions"; // 'submissions' | 'edit'
 let tugasSubCache = [];
 let tugasSubLoaded = false;
 let tugasSubLoading = false;
-let fKelasTugasAdmin = "Semua";
 let qTugasSiswaAdmin = "";
 
 function getTugasList() {
@@ -27,11 +27,17 @@ async function loadTugasSubmissions(force = false) {
   }
 }
 
+function openTugasKelas(kls) {
+  curTugasKls = kls;
+  curTugasId = null;
+  qTugasSiswaAdmin = "";
+  draw();
+}
+
 function bukaTugas(id, mode = "submissions") {
   curTugasId = id;
   tugasViewMode = mode;
   qTugasSiswaAdmin = "";
-  fKelasTugasAdmin = "Semua";
   if (mode === "submissions") loadTugasSubmissions(true);
   draw();
 }
@@ -60,13 +66,71 @@ function pTugas() {
     setTimeout(() => loadTugasSubmissions(false), 0);
   }
 
-  /* LEVEL 1: Daftar Tugas */
+  /* LEVEL 1: Pilih Kelas (Konsisten dengan Absensi & Data Siswa) */
+  if (!curTugasKls && !curTugasId) {
+    const klsList = [...(typeof getKelasList === "function" ? getKelasList() : D.daftar_kelas || [])].sort((a, b) => {
+      if (typeof getKelasMeta === "function") {
+        const ma = getKelasMeta(a);
+        const mb = getKelasMeta(b);
+        if (ma.order !== mb.order) return ma.order - mb.order;
+        return ma.clean.localeCompare(mb.clean, "id", { numeric: true });
+      }
+      return String(a).localeCompare(String(b), "id", { numeric: true });
+    });
+
+    const cards = klsList.map((k, idx) => {
+      const safeK = esc(k).replace(/'/g, "\\'");
+      const labelK = /^kelas\b/i.test(k) ? k : `Kelas ${k}`;
+      const meta = typeof getKelasMeta === "function" ? getKelasMeta(k) : { bg: "#e0f2fe" };
+      const icon = typeof getKelasIcon === "function" ? getKelasIcon(k, idx) : "📝";
+      const tugasForKls = D.tugas.filter((t) => typeof matchTugasKelas === "function" ? matchTugasKelas(k, t.kelas) : t.kelas === k);
+      const siswaCount = ((D.kelas_siswa && D.kelas_siswa[k]) || []).length;
+
+      return `
+        <div class="crud-card has-thumb" style="cursor:pointer" onclick="openTugasKelas('${safeK}')">
+          <div class="crud-thumb" style="background:${meta.bg};font-size:30px">${icon}</div>
+          <div class="crud-card-main">
+            <div class="crud-card-left">
+              <h3 class="crud-card-title">${esc(labelK)}</h3>
+              <div class="crud-card-sub">${tugasForKls.length} tugas · ${siswaCount} siswa</div>
+            </div>
+            <div class="crud-actions">
+              <span style="font-size:13px;font-weight:700;color:var(--primary)">Buka →</span>
+            </div>
+          </div>
+        </div>`;
+    }).join("");
+
+    return `
+      ${renderBreadcrumb([{ label: "Tugas" }])}
+      <div class="crud-header">
+        <div class="crud-search-wrap">
+          ${ICON_SEARCH}
+          <input type="text" class="crud-search-input" placeholder="Cari nama kelas..." oninput="onCrudSearch(this.value)" />
+        </div>
+      </div>
+      <div class="crud-card-list">
+        ${cards || `<div class="crud-empty">Belum ada kelas. Tambahkan kelas terlebih dahulu di menu <b>Data Siswa</b>.</div>`}
+      </div>
+    `;
+  }
+
+  const klsLabel = curTugasKls
+    ? (/^kelas\b/i.test(curTugasKls) ? curTugasKls : `Kelas ${curTugasKls}`)
+    : "Semua Kelas";
+
+  /* LEVEL 2: Daftar Tugas di Kelas Terpilih */
   if (!curTugasId) {
-    const cards = D.tugas.map((t) => {
-      const subs = tugasSubCache.filter((s) => s.tugas_id === t.id);
+    const tugasInKelas = D.tugas.filter((t) =>
+      !curTugasKls || (typeof matchTugasKelas === "function" ? matchTugasKelas(curTugasKls, t.kelas) : t.kelas === curTugasKls)
+    );
+
+    const cards = tugasInKelas.map((t) => {
+      const subs = tugasSubCache.filter((s) =>
+        s.tugas_id === t.id && (!curTugasKls || String(s.kelas || "").toLowerCase() === String(curTugasKls).toLowerCase())
+      );
       const gradedCount = subs.filter((s) => s.nilai !== null && s.nilai !== undefined).length;
       const safeId = esc(t.id).replace(/'/g, "\\'");
-      const klsLabel = t.kelas && t.kelas !== "Semua" ? ( /^kelas\b/i.test(t.kelas) ? t.kelas : `Kelas ${t.kelas}` ) : "Semua Kelas";
       const pubBadge = t.published === false
         ? `<span class="badge" style="background:#f1f5f9;color:var(--text-muted)">Draft</span>`
         : `<span class="badge" style="background:#dcfce7;color:#15803d">Terbit</span>`;
@@ -80,7 +144,7 @@ function pTugas() {
                 <h3 class="crud-card-title">${esc(t.judul)}</h3>
                 ${pubBadge}
               </div>
-              <div class="crud-card-sub">${esc(klsLabel)} · Tenggat: ${esc(formatDeadline(t.deadline))} · ${subs.length} terkumpul (${gradedCount} dinilai)</div>
+              <div class="crud-card-sub">Tenggat: ${esc(formatDeadline(t.deadline))} · ${subs.length} terkumpul (${gradedCount} dinilai)</div>
             </div>
             <div class="crud-actions" onclick="event.stopPropagation()">
               <div class="crud-menu-wrap">
@@ -97,7 +161,10 @@ function pTugas() {
     }).join("");
 
     return `
-      ${renderBreadcrumb([{ label: "Tugas" }])}
+      ${renderBreadcrumb([
+        { label: "Tugas", onClick: "curTugasKls=null;curTugasId=null;draw()" },
+        { label: klsLabel }
+      ])}
       <div class="crud-header">
         <div class="crud-search-wrap">
           ${ICON_SEARCH}
@@ -106,14 +173,16 @@ function pTugas() {
         <button class="crud-btn-add" onclick="bukaTugas('__new__','edit')">${ICON_PLUS} Buat Tugas</button>
       </div>
       <div class="crud-card-list">
-        ${cards || `<div class="crud-empty">Belum ada tugas. Klik tombol <b>+ Buat Tugas</b> untuk membuat tugas baru.</div>`}
+        ${cards || `<div class="crud-empty">Belum ada tugas untuk ${esc(klsLabel)}. Klik tombol <b>+ Buat Tugas</b> untuk membuat tugas baru.</div>`}
       </div>
     `;
   }
 
-  /* LEVEL 2A: Form Buat / Edit Tugas */
+  /* LEVEL 3A: Form Buat / Edit Tugas */
   const isNew = curTugasId === "__new__";
-  const item = isNew ? { id: "", judul: "", deskripsi: "", kelas: "Semua", deadline: "", published: true } : getTugasList().find((x) => x.id === curTugasId);
+  const item = isNew
+    ? { id: "", judul: "", deskripsi: "", kelas: curTugasKls || "Semua", deadline: "", published: true }
+    : getTugasList().find((x) => x.id === curTugasId);
   if (!item) {
     curTugasId = null;
     return pTugas();
@@ -130,7 +199,8 @@ function pTugas() {
 
     return `
       ${renderBreadcrumb([
-        { label: "Tugas", onClick: "curTugasId=null;draw()" },
+        { label: "Tugas", onClick: "curTugasKls=null;curTugasId=null;draw()" },
+        { label: klsLabel, onClick: "curTugasId=null;draw()" },
         { label: isNew ? "Buat Tugas Baru" : `Edit: ${item.judul}` }
       ])}
       <div class="panel">
@@ -164,15 +234,12 @@ function pTugas() {
     `;
   }
 
-  /* LEVEL 2B: Periksa Pengumpulan & Penilaian */
-  const subsAll = tugasSubCache.filter((s) => s.tugas_id === item.id);
-  const kelasPool = (D.daftar_kelas || []).filter((k) => {
-    if (!item.kelas || item.kelas === "Semua") return true;
-    return typeof matchKelasFilter === "function" ? matchKelasFilter(k, item.kelas) : k === item.kelas;
-  });
+  /* LEVEL 3B: Periksa Pengumpulan & Penilaian (Khusus Kelas Terpilih) */
+  const subsInKelas = tugasSubCache.filter((s) =>
+    s.tugas_id === item.id && (!curTugasKls || String(s.kelas || "").toLowerCase() === String(curTugasKls).toLowerCase())
+  );
 
-  const subsFiltered = subsAll.filter((s) => {
-    if (fKelasTugasAdmin !== "Semua" && String(s.kelas).toLowerCase() !== fKelasTugasAdmin.toLowerCase()) return false;
+  const subsFiltered = subsInKelas.filter((s) => {
     if (qTugasSiswaAdmin.trim()) {
       const kw = qTugasSiswaAdmin.toLowerCase().trim();
       if (!`${s.nama} ${s.kelas} ${s.email}`.toLowerCase().includes(kw)) return false;
@@ -180,11 +247,13 @@ function pTugas() {
     return true;
   });
 
-  // Hitung siswa belum mengumpulkan dari D.kelas_siswa
-  const submittedKeys = new Set(subsAll.map((s) => `${String(s.kelas).toLowerCase()}__${String(s.nama).toLowerCase()}`));
+  const kelasPool = curTugasKls
+    ? [curTugasKls]
+    : (D.daftar_kelas || []).filter((k) => !item.kelas || item.kelas === "Semua" || (typeof matchTugasKelas === "function" ? matchTugasKelas(k, item.kelas) : k === item.kelas));
+
+  const submittedKeys = new Set(subsInKelas.map((s) => `${String(s.kelas).toLowerCase()}__${String(s.nama).toLowerCase()}`));
   const notSubmitted = [];
   kelasPool.forEach((k) => {
-    if (fKelasTugasAdmin !== "Semua" && k.toLowerCase() !== fKelasTugasAdmin.toLowerCase()) return;
     ((D.kelas_siswa && D.kelas_siswa[k]) || []).forEach((nama) => {
       if (qTugasSiswaAdmin.trim() && !`${nama} ${k}`.toLowerCase().includes(qTugasSiswaAdmin.toLowerCase().trim())) return;
       if (!submittedKeys.has(`${k.toLowerCase()}__${String(nama).toLowerCase()}`)) {
@@ -221,14 +290,15 @@ function pTugas() {
 
   return `
     ${renderBreadcrumb([
-      { label: "Tugas", onClick: "curTugasId=null;draw()" },
+      { label: "Tugas", onClick: "curTugasKls=null;curTugasId=null;draw()" },
+      { label: klsLabel, onClick: "curTugasId=null;draw()" },
       { label: item.judul }
     ])}
     <div class="panel" style="margin-bottom:16px">
       <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap">
         <div>
           <h3 style="margin:0 0 4px;font-size:18px">${esc(item.judul)}</h3>
-          <div style="font-size:13px;color:var(--text-muted)">Tenggat: ${esc(formatDeadline(item.deadline))} · <b>${subsAll.length}</b> sudah mengumpulkan</div>
+          <div style="font-size:13px;color:var(--text-muted)">${esc(klsLabel)} · Tenggat: ${esc(formatDeadline(item.deadline))} · <b>${subsInKelas.length}</b> sudah mengumpulkan</div>
         </div>
         <div class="row" style="gap:8px">
           <button type="button" class="btn sm ghost" onclick="loadTugasSubmissions(true)">↻ Refresh</button>
@@ -243,10 +313,6 @@ function pTugas() {
         ${ICON_SEARCH}
         <input type="text" class="crud-search-input" value="${esc(qTugasSiswaAdmin)}" placeholder="Cari nama siswa..." oninput="qTugasSiswaAdmin=this.value;draw()" />
       </div>
-      <select onchange="fKelasTugasAdmin=this.value;draw()" style="width:auto">
-        <option value="Semua" ${fKelasTugasAdmin === "Semua" ? "selected" : ""}>Semua Kelas</option>
-        ${kelasPool.map((k) => `<option value="${esc(k)}" ${fKelasTugasAdmin === k ? "selected" : ""}>${esc(k)}</option>`).join("")}
-      </select>
     </div>
 
     <h4 style="margin:0 0 10px;font-size:14.5px">Sudah Mengumpulkan (${subsFiltered.length})</h4>
@@ -268,7 +334,7 @@ function pTugas() {
 function saveTugasForm() {
   const judul = ($("#tg_judul").value || "").trim();
   if (!judul) return toast("Judul tugas tidak boleh kosong");
-  const kelas = $("#tg_kelas").value || "Semua";
+  const kelas = $("#tg_kelas").value || curTugasKls || "Semua";
   const deadline = $("#tg_deadline").value || "";
   const deskripsi = ($("#tg_desc").value || "").trim();
   const published = $("#tg_pub").checked;
