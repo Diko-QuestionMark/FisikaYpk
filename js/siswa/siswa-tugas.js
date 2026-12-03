@@ -1,0 +1,249 @@
+/* =====================================================
+   SISWA-TUGAS.JS — Pengumpulan Tugas Siswa (Foto / PDF)
+   ===================================================== */
+
+let myTugasSubsCache = [];
+let myTugasSubsLoaded = false;
+let myTugasSubsLoading = false;
+let myTugasSubsEmail = '';
+let tugasPendingFiles = []; // File[] yang dipilih sebelum dikirim
+
+async function loadMyTugasSubmissions(force = false) {
+    const st = typeof StudentAuth !== 'undefined' ? StudentAuth.getStudent() : null;
+    if (!st) {
+        myTugasSubsCache = [];
+        myTugasSubsLoaded = false;
+        myTugasSubsEmail = '';
+        return;
+    }
+    if (!force && myTugasSubsLoaded && myTugasSubsEmail === st.email) return;
+    if (myTugasSubsLoading || typeof TugasAPI === 'undefined') return;
+    myTugasSubsLoading = true;
+    try {
+        myTugasSubsCache = await TugasAPI.mySubmissions();
+        myTugasSubsLoaded = true;
+        myTugasSubsEmail = st.email;
+    } catch (e) {
+        myTugasSubsCache = [];
+    } finally {
+        myTugasSubsLoading = false;
+        const [k] = (location.hash || '').slice(1).split('/');
+        if (k === 'tugas') {
+            const curId = (location.hash || '').slice(1).split('/')[1];
+            tugas(curId);
+        }
+    }
+}
+
+function formatTugasDeadline(val) {
+    if (!val) return 'Tanpa tenggat';
+    const d = new Date(val);
+    if (Number.isNaN(d.getTime())) return String(val);
+    return d.toLocaleString('id-ID', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+}
+
+function isTugasPastDeadline(val) {
+    if (!val) return false;
+    const t = new Date(val).getTime();
+    return !Number.isNaN(t) && Date.now() > t;
+}
+
+function tugas(id) {
+    const a = wrapMain();
+    const allTugas = (D.tugas || []).filter(x => x && x.published !== false);
+    const st = typeof StudentAuth !== 'undefined' ? StudentAuth.getStudent() : null;
+
+    if (st && (!myTugasSubsLoaded || myTugasSubsEmail !== st.email) && !myTugasSubsLoading) {
+        setTimeout(() => loadMyTugasSubmissions(false), 0);
+    }
+
+    if (!id) {
+        const visibleList = st
+            ? allTugas.filter(t => !t.kelas || t.kelas === 'Semua' || (typeof matchKelasFilter === 'function' ? matchKelasFilter(st.kelas, t.kelas) : t.kelas === st.kelas))
+            : allTugas;
+
+        if (!visibleList.length) {
+            a.innerHTML = `<div class="empty">${isCloudSyncing ? 'Memuat daftar tugas...' : 'Belum ada tugas untuk saat ini.'}</div>`;
+            return;
+        }
+
+        a.innerHTML = `
+            <div class="grid" style="grid-template-columns:repeat(auto-fill,minmax(300px,1fr))">
+                ${visibleList.map(t => {
+                    const sub = st ? myTugasSubsCache.find(s => s.tugas_id === t.id) : null;
+                    const late = isTugasPastDeadline(t.deadline);
+                    let statusBadge = `<span class="badge" style="background:#f1f5f9;color:var(--text-muted)">Belum dikumpulkan</span>`;
+                    if (sub) {
+                        if (sub.nilai !== null && sub.nilai !== undefined) {
+                            statusBadge = `<span class="badge" style="background:#dcfce7;color:#15803d;font-weight:700">Nilai: ${sub.nilai}</span>`;
+                        } else {
+                            statusBadge = `<span class="badge" style="background:#e0f2fe;color:#0369a1;font-weight:700">Terkumpul</span>`;
+                        }
+                    } else if (late) {
+                        statusBadge = `<span class="badge" style="background:#fee2e2;color:#b91c1c">Melewati tenggat</span>`;
+                    }
+                    const klsLabel = t.kelas && t.kelas !== 'Semua' ? (/^kelas\b/i.test(t.kelas) ? t.kelas : `Kelas ${t.kelas}`) : 'Semua Kelas';
+                    return `
+                        <div class="card clickable" onclick="tugasPendingFiles=[];location.hash='#tugas/${esc(t.id)}'" style="gap:10px">
+                            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
+                                <span class="badge">${esc(klsLabel)}</span>
+                                ${statusBadge}
+                            </div>
+                            <h3 style="margin:0">${esc(t.judul)}</h3>
+                            ${t.deskripsi ? `<p style="margin:0;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden">${esc(t.deskripsi)}</p>` : ''}
+                            <div style="margin-top:auto;padding-top:8px;display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:13px;color:var(--text-muted)">
+                                <span>⏰ ${esc(formatTugasDeadline(t.deadline))}</span>
+                                <span class="quiz-start-btn">${sub ? 'Lihat →' : 'Kumpulkan →'}</span>
+                            </div>
+                        </div>`;
+                }).join('')}
+            </div>`;
+        return;
+    }
+
+    const t = allTugas.find(x => x.id === id);
+    if (!t) {
+        a.innerHTML = `<div class="empty">Tugas tidak ditemukan. <a href="#tugas">Kembali ke daftar tugas</a></div>`;
+        return;
+    }
+
+    const sub = st ? myTugasSubsCache.find(s => s.tugas_id === t.id) : null;
+    const klsLabel = t.kelas && t.kelas !== 'Semua' ? (/^kelas\b/i.test(t.kelas) ? t.kelas : `Kelas ${t.kelas}`) : 'Semua Kelas';
+    const isGraded = sub && sub.nilai !== null && sub.nilai !== undefined;
+
+    let bodySection = '';
+    if (!st) {
+        bodySection = `
+            <div style="margin-top:18px;padding:18px;border-radius:12px;background:var(--bg);border:1px solid var(--border);text-align:center">
+                <p style="margin:0 0 12px;font-size:14px;color:var(--text-muted)">Masuk dengan akun Google agar tugasmu tercatat atas nama dan kelasmu.</p>
+                <button type="button" class="btn" onclick="openStudentLoginModal()">Masuk dengan Google</button>
+            </div>`;
+    } else {
+        const subFiles = sub && Array.isArray(sub.files) ? sub.files : [];
+        const existingHtml = sub ? `
+            <div style="margin-top:18px;padding:16px;border-radius:12px;background:var(--bg);border:1px solid var(--border)">
+                <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px">
+                    <b style="font-size:15px">Kiriman Kamu</b>
+                    ${isGraded
+                        ? `<span class="badge" style="background:#dcfce7;color:#15803d;font-weight:700;font-size:13px">Nilai: ${sub.nilai}</span>`
+                        : `<span class="badge" style="background:#e0f2fe;color:#0369a1;font-weight:700">Menunggu dinilai</span>`}
+                </div>
+                ${sub.catatan_guru ? `<div style="padding:10px 12px;border-radius:9px;background:#f0fdf4;border:1px solid #86efac;color:#166534;font-size:13.5px;margin-bottom:10px"><b>Catatan Guru:</b> ${esc(sub.catatan_guru)}</div>` : ''}
+                ${sub.catatan_siswa ? `<div style="font-size:13.5px;color:var(--text-muted);margin-bottom:10px"><b>Catatanmu:</b> ${esc(sub.catatan_siswa)}</div>` : ''}
+                <div style="display:flex;flex-direction:column;gap:8px">
+                    ${subFiles.map((f, idx) => {
+                        const isPdf = f.format === 'pdf' || /\.pdf(\?|$)/i.test(f.url) || f.resourceType === 'raw';
+                        return isPdf
+                            ? `<a href="${esc(f.url)}" target="_blank" rel="noopener" style="display:flex;align-items:center;justify-content:space-between;padding:10px 12px;background:var(--surface);border:1px solid var(--border);border-radius:9px;text-decoration:none;color:var(--text);font-size:13.5px;font-weight:600"><span>📄 ${esc(f.name || `Dokumen ${idx + 1}.pdf`)}</span><span style="color:var(--primary)">Buka ↗</span></a>`
+                            : `<a href="${esc(f.url)}" target="_blank" rel="noopener" style="display:block;background:var(--surface);border:1px solid var(--border);border-radius:9px;padding:6px"><img src="${esc(f.url)}" alt="Lampiran ${idx + 1}" style="width:100%;max-height:260px;object-fit:contain;border-radius:6px;display:block"></a>`;
+                    }).join('')}
+                </div>
+            </div>` : '';
+
+        const uploadFormHtml = !isGraded ? `
+            <div style="margin-top:18px;border-top:1px solid var(--border);padding-top:16px">
+                <b style="display:block;margin-bottom:10px;font-size:15px">${sub ? 'Kirim Ulang / Ganti Lampiran' : 'Upload Jawaban (Foto / PDF)'}</b>
+                <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px">
+                    <label class="btn sm" style="cursor:pointer;margin:0">
+                        📷 Ambil Foto
+                        <input type="file" accept="image/*" capture="environment" style="display:none" onchange="addTugasFiles(this.files);this.value=''" />
+                    </label>
+                    <label class="btn sm ghost" style="cursor:pointer;margin:0">
+                        📎 Pilih Foto / PDF
+                        <input type="file" accept="image/*,application/pdf" multiple style="display:none" onchange="addTugasFiles(this.files);this.value=''" />
+                    </label>
+                </div>
+                <div id="tg_pending_list" style="display:flex;flex-direction:column;gap:8px;margin-bottom:12px"></div>
+                <textarea id="tg_siswa_note" placeholder="Catatan tambahan untuk guru (opsional)..." style="min-height:76px;margin-bottom:12px">${sub && sub.catatan_siswa ? esc(sub.catatan_siswa) : ''}</textarea>
+                <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap">
+                    <span id="tg_upload_status" style="font-size:13px;color:var(--text-muted)">Maks. 5 file (foto otomatis dikompresi).</span>
+                    <button type="button" class="btn" id="tg_submit_btn" onclick="submitTugasSiswa('${esc(t.id).replace(/'/g, "\\'")}')">Kirim Tugas</button>
+                </div>
+            </div>` : '';
+
+        bodySection = existingHtml + uploadFormHtml;
+    }
+
+    a.innerHTML = `
+        <div class="content-wrapper" style="max-width:740px;margin:0 auto">
+            <div class="read-topbar">
+                <a class="back" href="#tugas" onclick="tugasPendingFiles=[]">← Daftar Tugas</a>
+            </div>
+            <div class="qbox">
+                <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px">
+                    <span class="badge">${esc(klsLabel)}</span>
+                    <span style="font-size:13px;color:var(--text-muted)">⏰ Tenggat: ${esc(formatTugasDeadline(t.deadline))}</span>
+                </div>
+                <h1 style="margin:0 0 10px;font-size:22px;line-height:1.3">${esc(t.judul)}</h1>
+                ${t.deskripsi ? `<p style="margin:0;color:var(--text-muted);font-size:15px;line-height:1.65;white-space:pre-line">${esc(t.deskripsi)}</p>` : ''}
+                ${bodySection}
+            </div>
+        </div>`;
+
+    if (st && !isGraded) renderTugasPendingList();
+}
+
+function addTugasFiles(fileList) {
+    if (!fileList || !fileList.length) return;
+    Array.from(fileList).forEach(f => {
+        if (tugasPendingFiles.length >= 5) return;
+        tugasPendingFiles.push(f);
+    });
+    renderTugasPendingList();
+}
+
+function removeTugasPendingFile(idx) {
+    tugasPendingFiles.splice(idx, 1);
+    renderTugasPendingList();
+}
+
+function renderTugasPendingList() {
+    const el = document.getElementById('tg_pending_list');
+    if (!el) return;
+    if (!tugasPendingFiles.length) {
+        el.innerHTML = '';
+        return;
+    }
+    el.innerHTML = tugasPendingFiles.map((f, idx) => {
+        const kb = Math.max(1, Math.round((f.size || 0) / 1024));
+        const sizeLabel = kb >= 1024 ? `${(kb / 1024).toFixed(1)} MB` : `${kb} KB`;
+        const isPdf = f.type === 'application/pdf' || /\.pdf$/i.test(f.name || '');
+        return `
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 12px;background:var(--bg);border:1px solid var(--border);border-radius:10px;font-size:13.5px">
+                <span style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${isPdf ? '📄' : '🖼️'} ${esc(f.name)} <span style="color:var(--text-muted)">(${sizeLabel})</span></span>
+                <button type="button" onclick="removeTugasPendingFile(${idx})" style="border:0;background:transparent;color:var(--danger);font-weight:700;cursor:pointer;font-size:16px;padding:0 4px" title="Hapus">✕</button>
+            </div>`;
+    }).join('');
+}
+
+async function submitTugasSiswa(tugasId) {
+    if (!tugasPendingFiles.length) {
+        alert('Pilih minimal 1 foto atau file PDF terlebih dahulu.');
+        return;
+    }
+    const btn = document.getElementById('tg_submit_btn');
+    const statusEl = document.getElementById('tg_upload_status');
+    const noteEl = document.getElementById('tg_siswa_note');
+    const note = noteEl ? noteEl.value.trim() : '';
+
+    if (btn) { btn.disabled = true; btn.textContent = 'Mengunggah...'; }
+    try {
+        const uploaded = [];
+        for (let i = 0; i < tugasPendingFiles.length; i++) {
+            if (statusEl) statusEl.textContent = `Mengunggah file ${i + 1} dari ${tugasPendingFiles.length}...`;
+            const res = await TugasAPI.uploadFile(tugasId, tugasPendingFiles[i]);
+            uploaded.push(res);
+        }
+        if (statusEl) statusEl.textContent = 'Menyimpan pengumpulan...';
+        const saved = await TugasAPI.submit(tugasId, uploaded, note);
+        if (saved && saved.submission) {
+            myTugasSubsCache = myTugasSubsCache.filter(s => s.tugas_id !== tugasId);
+            myTugasSubsCache.unshift(saved.submission);
+        }
+        tugasPendingFiles = [];
+        tugas(tugasId);
+    } catch (e) {
+        if (statusEl) statusEl.textContent = e.message || 'Gagal mengirim tugas.';
+        if (btn) { btn.disabled = false; btn.textContent = 'Kirim Tugas'; }
+    }
+}

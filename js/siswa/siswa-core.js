@@ -65,7 +65,7 @@ function route() {
     if (typeof stopSimLoop === 'function') stopSimLoop();
     setNav(page);
     scrollTo(0, 0);
-    ({ home, materi, quiz, simulasi, profil }[page] || home)(id);
+    ({ home, materi, quiz, tugas, simulasi, profil }[page] || home)(id);
 }
 
 function goBack() {
@@ -75,7 +75,7 @@ function goBack() {
         return;
     }
     const [k = 'home'] = (location.hash || '#home').slice(1).split('/');
-    location.hash = k === 'materi' ? '#materi' : (k === 'quiz' ? '#quiz' : (k === 'simulasi' ? '#simulasi' : '#home'));
+    location.hash = k === 'materi' ? '#materi' : (k === 'quiz' ? '#quiz' : (k === 'tugas' ? '#tugas' : (k === 'simulasi' ? '#simulasi' : '#home')));
 }
 
 /* -------------------------
@@ -1612,6 +1612,7 @@ document.addEventListener('keydown', e => {
 shell(null, [
     ['Materi',   '#materi',   'materi'],
     ['Quiz',     '#quiz',     'quiz'],
+    ['Tugas',    '#tugas',    'tugas'],
     ['Simulasi', '#simulasi', 'simulasi'],
 ]);
 

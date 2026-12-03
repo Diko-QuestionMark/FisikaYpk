@@ -609,3 +609,121 @@ document.addEventListener('click', (e) => {
         }
     }
 });
+
+/* API Pengumpulan Tugas (Cloudinary Signed Upload + NeonDB) */
+const TUGAS_PROXY_URL = '/.netlify/functions/tugas';
+
+const TugasAPI = {
+    async call(payload) {
+        const res = await fetch(TUGAS_PROXY_URL, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload || {})
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(data.error || ('HTTP ' + res.status));
+        return data;
+    },
+
+    compressImage(file, maxWidth = 1280, quality = 0.78) {
+        return new Promise((resolve) => {
+            if (!file || !String(file.type || '').startsWith('image/')) return resolve(file);
+            const url = URL.createObjectURL(file);
+            const img = new Image();
+            img.onload = () => {
+                try {
+                    let w = img.naturalWidth || img.width;
+                    let h = img.naturalHeight || img.height;
+                    if (w > maxWidth) {
+                        h = Math.round((h * maxWidth) / w);
+                        w = maxWidth;
+                    }
+                    const canvas = document.createElement('canvas');
+                    canvas.width = w;
+                    canvas.height = h;
+                    const ctx = canvas.getContext('2d');
+                    ctx.drawImage(img, 0, 0, w, h);
+                    canvas.toBlob((blob) => {
+                        URL.revokeObjectURL(url);
+                        if (!blob || blob.size >= file.size) return resolve(file);
+                        const baseName = (file.name || 'foto').replace(/\.[^.]+$/, '');
+                        resolve(new File([blob], `${baseName}.jpg`, { type: 'image/jpeg' }));
+                    }, 'image/jpeg', quality);
+                } catch (e) {
+                    URL.revokeObjectURL(url);
+                    resolve(file);
+                }
+            };
+            img.onerror = () => {
+                URL.revokeObjectURL(url);
+                resolve(file);
+            };
+            img.src = url;
+        });
+    },
+
+    async uploadFile(tugasId, rawFile) {
+        const s = typeof StudentAuth !== 'undefined' ? StudentAuth.get() : null;
+        if (!s || !s.credential) throw new Error('Silakan masuk dengan akun Google terlebih dahulu.');
+
+        const isPdf = rawFile.type === 'application/pdf' || /\.pdf$/i.test(rawFile.name || '');
+        const isImg = String(rawFile.type || '').startsWith('image/');
+        if (!isPdf && !isImg) throw new Error('Format file harus berupa foto (JPG/PNG) atau PDF.');
+        if (isPdf && rawFile.size > 9 * 1024 * 1024) {
+            throw new Error(`Ukuran PDF "${rawFile.name}" melebihi batas 9 MB.`);
+        }
+
+        const fileToSend = isImg ? await this.compressImage(rawFile) : rawFile;
+        const sig = await this.call({ action: 'sign_upload', credential: s.credential, tugasId });
+
+        const fd = new FormData();
+        fd.append('file', fileToSend);
+        fd.append('api_key', sig.apiKey);
+        fd.append('timestamp', String(sig.timestamp));
+        fd.append('folder', sig.folder);
+        fd.append('signature', sig.signature);
+
+        const upRes = await fetch(`https://api.cloudinary.com/v1_1/${encodeURIComponent(sig.cloudName)}/auto/upload`, {
+            method: 'POST',
+            body: fd
+        });
+        const upData = await upRes.json().catch(() => ({}));
+        if (!upRes.ok || !upData.secure_url) {
+            throw new Error((upData.error && upData.error.message) || 'Gagal mengunggah file ke Cloudinary.');
+        }
+        return {
+            url: upData.secure_url,
+            publicId: upData.public_id || '',
+            resourceType: upData.resource_type || (isPdf ? 'raw' : 'image'),
+            format: upData.format || (isPdf ? 'pdf' : 'jpg'),
+            name: rawFile.name || 'Lampiran',
+            bytes: upData.bytes || fileToSend.size || 0
+        };
+    },
+
+    async submit(tugasId, files, catatanSiswa = '') {
+        const s = typeof StudentAuth !== 'undefined' ? StudentAuth.get() : null;
+        if (!s || !s.credential) throw new Error('Silakan masuk dengan akun Google terlebih dahulu.');
+        return this.call({ action: 'submit', credential: s.credential, tugasId, files, catatanSiswa });
+    },
+
+    async mySubmissions() {
+        const s = typeof StudentAuth !== 'undefined' ? StudentAuth.get() : null;
+        if (!s || !s.credential) return [];
+        const res = await this.call({ action: 'my_submissions', credential: s.credential });
+        return res.submissions || [];
+    },
+
+    async listSubmissions(tugasId = '') {
+        const res = await this.call({ action: 'list_submissions', tugasId });
+        return res.submissions || [];
+    },
+
+    async grade(id, nilai, catatanGuru = '') {
+        return this.call({ action: 'grade', id, nilai, catatanGuru });
+    },
+
+    async deleteSubmission(id) {
+        return this.call({ action: 'delete_submission', id });
+    }
+};
