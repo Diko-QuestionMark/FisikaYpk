@@ -21,13 +21,6 @@ function simulasi(sub) {
     const app = wrapMain();
     app.innerHTML = `
         <div class="sim-page">
-            <div class="sim-head">
-                <div>
-                    <h1 style="margin:0 0 4px;font-size:24px;font-weight:800;color:var(--text)">Simulasi Fisika</h1>
-                    <p style="margin:0;color:var(--text-muted);font-size:14.5px">Ubah parameter dan amati langsung bagaimana konsep fisika bekerja.</p>
-                </div>
-            </div>
-
             <div class="sim-tabs" role="tablist">
                 <button type="button" class="sim-tab${simActive === 'kincir' ? ' active' : ''}" onclick="switchSim('kincir')">🌬️ Kincir Angin</button>
                 <button type="button" class="sim-tab${simActive === 'glbb' ? ' active' : ''}" onclick="switchSim('glbb')">🚗 Gerak Lurus (GLB/GLBB)</button>
@@ -517,7 +510,7 @@ function renderSimEnergi(stage) {
         ctx.fillStyle = '#f8fafc';
         ctx.fillRect(0, 0, 640, 360);
 
-        const pivotX = 240;
+        const pivotX = 320;
         const pivotY = 44;
         const ropePx = 70 + (L / 4) * 165;
         const bobX = pivotX + ropePx * Math.sin(theta);
@@ -541,27 +534,6 @@ function renderSimEnergi(stage) {
         ctx.beginPath();
         ctx.arc(bobX, bobY, radius, 0, Math.PI * 2);
         ctx.fill();
-
-        // Bar Ep & Ek di kanan canvas
-        const barBaseY = 290;
-        const barMaxH = 190;
-        const epH = em > 0 ? (ep / em) * barMaxH : 0;
-        const ekH = em > 0 ? (ek / em) * barMaxH : 0;
-
-        ctx.fillStyle = '#e2e8f0';
-        ctx.fillRect(470, barBaseY - barMaxH, 36, barMaxH);
-        ctx.fillRect(530, barBaseY - barMaxH, 36, barMaxH);
-
-        ctx.fillStyle = '#f59e0b';
-        ctx.fillRect(470, barBaseY - epH, 36, epH);
-        ctx.fillStyle = '#0891b2';
-        ctx.fillRect(530, barBaseY - ekH, 36, ekH);
-
-        ctx.fillStyle = '#334155';
-        ctx.font = '700 13px "Plus Jakarta Sans", sans-serif';
-        ctx.textAlign = 'center';
-        ctx.fillText('Ep', 488, 312);
-        ctx.fillText('Ek', 548, 312);
 
         simRafId = requestAnimationFrame(frame);
     }

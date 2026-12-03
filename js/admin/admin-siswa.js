@@ -114,6 +114,44 @@ function filterDaftarSiswa(val) {
   box.innerHTML = renderSiswaGrid(D.kelas_siswa[curMasterKls] || [], qSiswaCari);
 }
 
+function onSiswaMasterSearch(keyword) {
+  const q = (keyword || "").toLowerCase().trim();
+  const listEl = document.querySelector(".crud-card-list");
+  if (!listEl) return;
+  const cards = listEl.querySelectorAll(".crud-card");
+  let visible = 0;
+  cards.forEach((c) => {
+    const label = c.getAttribute("data-kls-label") || "";
+    const count = Number(c.getAttribute("data-kls-count") || 0);
+    const students = (c.getAttribute("data-students") || "").split("\n").filter(Boolean);
+    const klsMatch = label.toLowerCase().includes(q);
+    const matched = q ? students.filter((s) => s.toLowerCase().includes(q)) : [];
+    const match = !q || klsMatch || matched.length > 0;
+    c.style.display = match ? "flex" : "none";
+    if (match) visible++;
+    const subEl = c.querySelector(".crud-card-sub");
+    if (subEl) {
+      if (q && matched.length > 0) {
+        const preview = matched.slice(0, 2).join(", ") + (matched.length > 2 ? ` (+${matched.length - 2} lainnya)` : "");
+        subEl.textContent = `Cocok: ${preview}`;
+        subEl.style.color = "var(--primary-hover)";
+      } else {
+        subEl.textContent = count ? `${count} siswa terdaftar` : "Belum ada data siswa";
+        subEl.style.color = "";
+      }
+    }
+  });
+  let emptyEl = document.getElementById("crud_search_empty");
+  if (!emptyEl) {
+    emptyEl = document.createElement("div");
+    emptyEl.id = "crud_search_empty";
+    emptyEl.className = "crud-empty";
+    listEl.appendChild(emptyEl);
+  }
+  emptyEl.textContent = `Tidak ditemukan kelas atau siswa "${keyword}"`;
+  emptyEl.style.display = visible === 0 && cards.length > 0 ? "block" : "none";
+}
+
 let studentAccountsCache = [];
 let studentAccountsLoaded = false;
 let studentAccountsLoading = false;
@@ -339,12 +377,13 @@ function pSiswa() {
   if (!curMasterKls) {
     const cards = klsList
       .map((k, idx) => {
-        const count = (D.kelas_siswa[k] || []).length;
+        const students = D.kelas_siswa[k] || [];
+        const count = students.length;
         const safeK = esc(k).replace(/'/g, "\\'");
         const labelK = /^kelas\b/i.test(k) ? k : `Kelas ${k}`;
         const meta = getKelasMeta(k);
         return `
-          <div class="crud-card has-thumb" style="cursor:pointer" onclick="bukaKelasSiswa('${safeK}','list')">
+          <div class="crud-card has-thumb" style="cursor:pointer" data-kls-label="${esc(labelK)}" data-kls-count="${count}" data-students="${esc(students.join("\n"))}" onclick="bukaKelasSiswa('${safeK}','list')">
             <div class="crud-thumb" style="background:${meta.bg};font-size:30px">${getKelasIcon(k, idx)}</div>
             <div class="crud-card-main">
               <div class="crud-card-left">
@@ -372,7 +411,7 @@ function pSiswa() {
       <div class="crud-header">
         <div class="crud-search-wrap">
           ${ICON_SEARCH}
-          <input type="text" class="crud-search-input" placeholder="Cari nama kelas..." oninput="onCrudSearch(this.value)" />
+          <input type="text" class="crud-search-input" placeholder="Cari nama kelas atau siswa..." oninput="onSiswaMasterSearch(this.value)" />
         </div>
         <button class="crud-btn-add" onclick="tambahKelas()">${ICON_PLUS} Tambah Kelas</button>
       </div>

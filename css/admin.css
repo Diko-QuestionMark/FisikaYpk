@@ -104,7 +104,7 @@
   font: inherit;
   font-size: 14px;
   font-weight: 600;
-  padding: 10px 14px;
+  padding: 10px 15px;
   border-radius: 9px;
   cursor: pointer;
   text-align: left;
@@ -124,27 +124,30 @@
 }
 
 .sidebar-icon {
-  font-size: 16px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   width: 22px;
-  text-align: center;
+  height: 22px;
   flex-shrink: 0;
 }
 
 .sidebar-footer {
-  padding: 14px 16px 0;
+  padding: 14px 10px 0;
   border-top: 1px solid rgba(255, 255, 255, 0.1);
   margin-top: 12px;
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 4px;
 }
 
 .sidebar-back,
 .sidebar-logout {
   display: flex;
   align-items: center;
+  width: 100%;
   gap: 10px;
-  padding: 6px 8px;
+  padding: 8px 15px;
   border-radius: 8px;
   color: rgba(255, 255, 255, 0.55);
   font: inherit;
@@ -196,23 +199,6 @@
   .admin-layout.is-sidebar-mini .sidebar-header {
     justify-content: center;
     padding: 0 10px 20px;
-  }
-
-  .admin-layout.is-sidebar-mini .sidebar-item {
-    justify-content: center;
-    padding: 10px;
-  }
-
-  .admin-layout.is-sidebar-mini .sidebar-footer {
-    padding: 14px 10px 0;
-    align-items: center;
-  }
-
-  .admin-layout.is-sidebar-mini .sidebar-back,
-  .admin-layout.is-sidebar-mini .sidebar-logout {
-    justify-content: center;
-    width: 44px;
-    padding: 8px;
   }
 }
 
@@ -313,7 +299,7 @@ textarea {
     align-items: center;
     background: var(--surface);
     border-bottom: 1px solid var(--border);
-    padding: 10px 14px;
+    padding: 10px 15px;
     position: sticky;
     top: 0;
     z-index: 5;

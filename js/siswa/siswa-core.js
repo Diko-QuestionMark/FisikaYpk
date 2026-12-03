@@ -12,15 +12,18 @@ let D;        // data aplikasi (dari Store / Neon)
 let isCloudSyncing = true;
 let run;      // state kuis yang sedang berjalan
 let navStack = []; // riwayat halaman untuk tombol ← Kembali yang akurat
-let qMateri = '', fTopikMateri = 'Semua';
-let qQuiz = '', fTopikQuiz = 'Semua';
-let fKelasSiswa = (typeof normalizeKelasLevel === 'function' ? normalizeKelasLevel(localStorage.getItem('fisika_siswa_tingkat')) : 'semua');
+let qMateri = '', fTopikMateri = 'Semua', fKelasMateri = 'semua';
+let qQuiz = '', fTopikQuiz = 'Semua', fKelasQuiz = 'semua';
 
 function setKelasSiswaFilter(val, target) {
-    fKelasSiswa = typeof normalizeKelasLevel === 'function' ? normalizeKelasLevel(val) : 'semua';
-    localStorage.setItem('fisika_siswa_tingkat', fKelasSiswa);
-    if (target === 'materi') updateMateriList();
-    else updateQuizList();
+    const norm = typeof normalizeKelasLevel === 'function' ? normalizeKelasLevel(val) : 'semua';
+    if (target === 'materi') {
+        fKelasMateri = norm;
+        updateMateriList();
+    } else {
+        fKelasQuiz = norm;
+        updateQuizList();
+    }
 }
 
 /* -------------------------
@@ -233,7 +236,7 @@ function getFilteredMateri() {
     const q = qMateri.toLowerCase().trim();
     return (D.materi || []).filter(x => {
         if (!isPublishedItem(x)) return false;
-        if (typeof matchKelasFilter === 'function' && !matchKelasFilter(x.kelas, fKelasSiswa)) return false;
+        if (typeof matchKelasFilter === 'function' && !matchKelasFilter(x.kelas, fKelasMateri)) return false;
         const topikId = normalizeTopik(x.topik);
         if (fTopikMateri !== 'Semua' && topikId !== fTopikMateri) return false;
         if (!q) return true;
@@ -246,7 +249,7 @@ function updateMateriList() {
     const el = document.getElementById('materi_list');
     if (!el) return;
     const list = getFilteredMateri();
-    const emptyMsg = qMateri.trim() || fTopikMateri !== 'Semua'
+    const emptyMsg = qMateri.trim() || fTopikMateri !== 'Semua' || fKelasMateri !== 'semua'
         ? 'Tidak ditemukan materi yang sesuai dengan pencarian atau filter.'
         : 'Belum ada materi.';
     el.innerHTML = isCloudSyncing ? skeletonCards(3) : cards(list, 'm', emptyMsg);
@@ -256,7 +259,7 @@ function getFilteredQuiz() {
     const q = qQuiz.toLowerCase().trim();
     return (D.quiz || []).filter(x => {
         if (!isPublishedItem(x) || isLinkOnlyQuiz(x)) return false;
-        if (typeof matchKelasFilter === 'function' && !matchKelasFilter(x.kelas, fKelasSiswa)) return false;
+        if (typeof matchKelasFilter === 'function' && !matchKelasFilter(x.kelas, fKelasQuiz)) return false;
         const topik = x.topik || 'Umum';
         if (fTopikQuiz !== 'Semua' && topik !== fTopikQuiz) return false;
         if (!q) return true;
@@ -269,7 +272,7 @@ function updateQuizList() {
     const el = document.getElementById('quiz_list');
     if (!el) return;
     const list = getFilteredQuiz();
-    const emptyMsg = qQuiz.trim() || fTopikQuiz !== 'Semua'
+    const emptyMsg = qQuiz.trim() || fTopikQuiz !== 'Semua' || fKelasQuiz !== 'semua'
         ? 'Tidak ditemukan kuis yang sesuai dengan pencarian atau filter.'
         : 'Belum ada kuis.';
     el.innerHTML = isCloudSyncing ? skeletonCards(3) : cards(list, 'q', emptyMsg);
@@ -322,6 +325,78 @@ function home() {
         </div>`;
 }
 
+let siswaFilterOpen = { materi: false, quiz: false };
+
+function countActiveSiswaFilters(mode, topikVal) {
+    const kelasVal = mode === 'materi' ? fKelasMateri : fKelasQuiz;
+    let count = 0;
+    if (kelasVal && String(kelasVal).toLowerCase() !== 'semua') count++;
+    if (topikVal && topikVal !== 'Semua') count++;
+    return count;
+}
+
+function toggleSiswaFilter(btn, mode) {
+    const header = btn && btn.closest('.siswa-filter-header');
+    if (!header) return;
+    const panel = header.querySelector('.siswa-filter-panel');
+    if (!panel) return;
+    const open = panel.classList.toggle('is-open');
+    siswaFilterOpen[mode] = open;
+    btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+    if (!open) {
+        if (mode === 'materi') fTopikMateri = 'Semua';
+        else fTopikQuiz = 'Semua';
+        const selects = panel.querySelectorAll('select');
+        if (selects[0]) selects[0].value = 'semua';
+        if (selects[1]) selects[1].value = 'Semua';
+        setKelasSiswaFilter('semua', mode);
+        updateSiswaFilterBadge(btn, mode, 'Semua');
+    }
+}
+
+function updateSiswaFilterBadge(el, mode, topikVal) {
+    const header = el && el.closest('.siswa-filter-header');
+    if (!header) return;
+    const btn = header.querySelector('.siswa-filter-toggle');
+    if (!btn) return;
+    const count = countActiveSiswaFilters(mode, topikVal);
+    btn.classList.toggle('has-active', count > 0);
+    const badge = btn.querySelector('.siswa-filter-badge');
+    if (badge) {
+        badge.textContent = count > 0 ? String(count) : '';
+        badge.hidden = count === 0;
+    }
+}
+
+function renderSiswaFilterBar({ mode, placeholder, searchVal, onSearch, kelasOpts, topikOpts, topikVal, onKelasChange, onTopikChange }) {
+    const activeCount = countActiveSiswaFilters(mode, topikVal);
+    const isOpen = !!siswaFilterOpen[mode];
+    const filterIcon = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="4" y1="6" x2="20" y2="6"/><line x1="7" y1="12" x2="17" y2="12"/><line x1="10" y1="18" x2="14" y2="18"/></svg>`;
+    return `
+        <div class="crud-header siswa-filter-header">
+            <div class="siswa-search-row">
+                <div class="crud-search-wrap">
+                    ${ICON_SEARCH_SISWA}
+                    <input type="text" class="crud-search-input" value="${esc(searchVal)}" placeholder="${esc(placeholder)}" oninput="${onSearch}" />
+                </div>
+                <button type="button" class="siswa-filter-toggle${activeCount > 0 ? ' has-active' : ''}" onclick="toggleSiswaFilter(this,'${esc(mode)}')" aria-expanded="${isOpen ? 'true' : 'false'}" aria-label="Filter kelas dan topik">
+                    ${filterIcon}
+                    <span>Filter</span>
+                    <span class="siswa-filter-badge"${activeCount === 0 ? ' hidden' : ''}>${activeCount > 0 ? activeCount : ''}</span>
+                </button>
+            </div>
+            <div class="siswa-filter-panel${isOpen ? ' is-open' : ''}">
+                <select onchange="${onKelasChange}" class="siswa-filter-select">
+                    ${kelasOpts}
+                </select>
+                <select onchange="${onTopikChange}" class="siswa-filter-select">
+                    <option value="Semua" ${topikVal === 'Semua' ? 'selected' : ''}>Semua Topik</option>
+                    ${topikOpts}
+                </select>
+            </div>
+        </div>`;
+}
+
 /* -------------------------
    HALAMAN MATERI (LIST & DETAIL)
 ------------------------- */
@@ -334,25 +409,21 @@ function materi(id) {
             .map(t => `<option value="${esc(t.id)}" ${fTopikMateri === t.id ? 'selected' : ''}>${esc(t.label)}</option>`)
             .join('');
         const kelasOpts = (typeof KELAS_LEVEL_LIST !== 'undefined' ? KELAS_LEVEL_LIST : [])
-            .map(k => `<option value="${esc(k.id)}" ${fKelasSiswa === k.id ? 'selected' : ''}>${esc(k.label)}</option>`)
+            .map(k => `<option value="${esc(k.id)}" ${fKelasMateri === k.id ? 'selected' : ''}>${esc(k.label)}</option>`)
             .join('');
 
         a.innerHTML = `
-            <div class="crud-header" style="margin-bottom:18px;gap:10px">
-                <div class="crud-search-wrap">
-                    ${ICON_SEARCH_SISWA}
-                    <input type="text" class="crud-search-input" value="${esc(qMateri)}" placeholder="Cari materi fisika..." oninput="qMateri=this.value;updateMateriList()" />
-                </div>
-                <div style="display:flex;gap:8px;flex-wrap:wrap">
-                    <select onchange="setKelasSiswaFilter(this.value,'materi')" style="width:auto;padding:10px 14px;border-radius:12px;font-size:13.5px;font-weight:600;background:var(--surface);border:1.5px solid var(--border);cursor:pointer">
-                        ${kelasOpts}
-                    </select>
-                    <select onchange="fTopikMateri=this.value;updateMateriList()" style="width:auto;padding:10px 14px;border-radius:12px;font-size:13.5px;font-weight:600;background:var(--surface);border:1.5px solid var(--border);cursor:pointer">
-                        <option value="Semua" ${fTopikMateri === 'Semua' ? 'selected' : ''}>Semua Topik</option>
-                        ${topikOpts}
-                    </select>
-                </div>
-            </div>
+            ${renderSiswaFilterBar({
+                mode: 'materi',
+                placeholder: 'Cari materi fisika...',
+                searchVal: qMateri,
+                onSearch: 'qMateri=this.value;updateMateriList()',
+                kelasOpts,
+                topikOpts,
+                topikVal: fTopikMateri,
+                onKelasChange: "setKelasSiswaFilter(this.value,'materi');updateSiswaFilterBadge(this,'materi',fTopikMateri)",
+                onTopikChange: "fTopikMateri=this.value;updateMateriList();updateSiswaFilterBadge(this,'materi',fTopikMateri)"
+            })}
             <div id="materi_list"></div>`;
         updateMateriList();
         return;
@@ -431,25 +502,21 @@ function quiz(id) {
             .map(t => `<option value="${esc(t)}" ${fTopikQuiz === t ? 'selected' : ''}>${esc(t)}</option>`)
             .join('');
         const kelasOpts = (typeof KELAS_LEVEL_LIST !== 'undefined' ? KELAS_LEVEL_LIST : [])
-            .map(k => `<option value="${esc(k.id)}" ${fKelasSiswa === k.id ? 'selected' : ''}>${esc(k.label)}</option>`)
+            .map(k => `<option value="${esc(k.id)}" ${fKelasQuiz === k.id ? 'selected' : ''}>${esc(k.label)}</option>`)
             .join('');
 
         a.innerHTML = `
-            <div class="crud-header" style="margin-bottom:18px;gap:10px">
-                <div class="crud-search-wrap">
-                    ${ICON_SEARCH_SISWA}
-                    <input type="text" class="crud-search-input" value="${esc(qQuiz)}" placeholder="Cari kuis..." oninput="qQuiz=this.value;updateQuizList()" />
-                </div>
-                <div style="display:flex;gap:8px;flex-wrap:wrap">
-                    <select onchange="setKelasSiswaFilter(this.value,'quiz')" style="width:auto;padding:10px 14px;border-radius:12px;font-size:13.5px;font-weight:600;background:var(--surface);border:1.5px solid var(--border);cursor:pointer">
-                        ${kelasOpts}
-                    </select>
-                    <select onchange="fTopikQuiz=this.value;updateQuizList()" style="width:auto;padding:10px 14px;border-radius:12px;font-size:13.5px;font-weight:600;background:var(--surface);border:1.5px solid var(--border);cursor:pointer">
-                        <option value="Semua" ${fTopikQuiz === 'Semua' ? 'selected' : ''}>Semua Topik</option>
-                        ${topikOpts}
-                    </select>
-                </div>
-            </div>
+            ${renderSiswaFilterBar({
+                mode: 'quiz',
+                placeholder: 'Cari kuis...',
+                searchVal: qQuiz,
+                onSearch: 'qQuiz=this.value;updateQuizList()',
+                kelasOpts,
+                topikOpts,
+                topikVal: fTopikQuiz,
+                onKelasChange: "setKelasSiswaFilter(this.value,'quiz');updateSiswaFilterBadge(this,'quiz',fTopikQuiz)",
+                onTopikChange: "fTopikQuiz=this.value;updateQuizList();updateSiswaFilterBadge(this,'quiz',fTopikQuiz)"
+            })}
             <div id="quiz_list"></div>`;
         updateQuizList();
         return;
@@ -884,8 +951,8 @@ function renderProfilStatsArea(rows) {
     area.removeAttribute('aria-hidden');
     area.innerHTML = `
         <div class="prof-stats">
-            <div class="prof-stat"><span>Materi Dibaca</span><b>${readCount}${totalPublicMateri ? ` / ${totalPublicMateri}` : ''}</b></div>
-            <div class="prof-stat"><span>Quiz Selesai</span><b>${listQuiz.length}${totalPublicQuiz ? ` / ${totalPublicQuiz}` : ''}</b></div>
+            <div class="prof-stat"><span>Materi Dibaca</span><b>${readCount}</b></div>
+            <div class="prof-stat"><span>Quiz Selesai</span><b>${listQuiz.length}</b></div>
             <div class="prof-stat"><span>Rata-rata Skor</span><b>${listQuiz.length ? avgScore : '-'}</b></div>
             <div class="prof-stat"><span>Ujian Diikuti</span><b>${examDone.size}</b></div>
         </div>
