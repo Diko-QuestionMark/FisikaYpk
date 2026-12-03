@@ -316,6 +316,7 @@ function home() {
                 }
             </div>
         </section>
+        <div id="home_tugas_banner"></div>
         <div class="wrap" style="padding:28px 16px 16px">
             <h2 style="margin:0 0 14px">Materi terbaru</h2>
             ${isCloudSyncing ? skeletonCards(3) : cards(materiWithCover, 'm')}
@@ -324,6 +325,8 @@ function home() {
             <h2 style="margin:0 0 14px">Quiz terbaru</h2>
             ${isCloudSyncing ? skeletonCards(3) : cards(quizWithCover, 'q')}
         </div>`;
+    if (typeof renderHomeTugasBanner === 'function') renderHomeTugasBanner();
+    if (!isCloudSyncing && typeof loadMyTugasSubmissions === 'function') loadMyTugasSubmissions(false);
 }
 
 let siswaFilterOpen = { materi: false, quiz: false };
@@ -489,6 +492,14 @@ function materi(id) {
                 ${quizEmbedHtml}
             </article>
         </div>`;
+
+    if (window.katex) {
+        a.querySelectorAll('.read-body .ql-formula[data-value]').forEach(el => {
+            try {
+                window.katex.render(el.getAttribute('data-value') || '', el, { throwOnError: false });
+            } catch (e) {}
+        });
+    }
 }
 
 /* -------------------------
@@ -864,14 +875,24 @@ function trackMateriRead(materiId) {
 
 function buildTieredBadge(icon, title, val, tiers, unit) {
     let level = 0;
-    if (val >= tiers[2]) level = 3;
-    else if (val >= tiers[1]) level = 2;
-    else if (val >= tiers[0]) level = 1;
+    for (let i = tiers.length - 1; i >= 0; i--) {
+        if (val >= tiers[i]) {
+            level = i + 1;
+            break;
+        }
+    }
 
-    const tierLabels = ['Terkunci', 'Lv. 1 · Perunggu 🥉', 'Lv. 2 · Perak 🥈', 'Lv. 3 · Emas 🥇'];
-    const nextTarget = level >= 3 ? tiers[2] : tiers[level];
-    const pct = level >= 3 ? 100 : Math.min(100, Math.round((val / nextTarget) * 100));
-    const subText = level >= 3
+    const tierLabels = [
+        'Terkunci',
+        'Lv. 1 · Perunggu 🥉',
+        'Lv. 2 · Perak 🥈',
+        'Lv. 3 · Emas 🥇',
+        'Lv. 4 · Berlian 💎'
+    ];
+    const maxLevel = tiers.length;
+    const nextTarget = level >= maxLevel ? tiers[maxLevel - 1] : tiers[level];
+    const pct = level >= maxLevel ? 100 : Math.min(100, Math.round((val / nextTarget) * 100));
+    const subText = level >= maxLevel
         ? `${val} ${unit} · Level Maksimal`
         : `${val} / ${nextTarget} ${unit} menuju Lv. ${level + 1}`;
 
@@ -891,9 +912,12 @@ function buildTieredBadge(icon, title, val, tiers, unit) {
 }
 
 let profResultsCache = null;
+let profTugasCache = null;
 let profResultsEmail = '';
+let profShowAllBadges = false;
+let profShowAllHistory = false;
 
-function renderProfilStatsArea(rows) {
+function renderProfilStatsArea(rows, tugasSubs = []) {
     const area = document.getElementById('prof_stats_area');
     if (!area) return;
 
@@ -934,34 +958,71 @@ function renderProfilStatsArea(rows) {
     const readCount = getReadMateriIds().length;
     const avgScore = listQuiz.length ? Math.round(listQuiz.reduce((s, x) => s + x.best, 0) / listQuiz.length) : 0;
     const perfectCount = listQuiz.filter(x => x.best === 100).length;
+    const tugasList = Array.isArray(tugasSubs) ? tugasSubs : [];
+    const tugasCount = tugasList.length;
+    const tugasHighCount = tugasList.filter(s => s.nilai !== null && s.nilai !== undefined && Number(s.nilai) >= 85).length;
 
-    const badgesHtml = [
-        buildTieredBadge('📖', 'Pembaca Materi', readCount, [1, 3, 5], 'materi'),
-        buildTieredBadge('🎯', 'Penakluk Quiz', listQuiz.length, [1, 3, 5], 'quiz'),
-        buildTieredBadge('💯', 'Nilai Sempurna', perfectCount, [1, 2, 3], 'skor 100'),
-        buildTieredBadge('🎓', 'Pejuang Ujian', examDone.size, [1, 2, 3], 'ujian')
-    ].join('');
+    const badgeSpecs = [
+        { icon: '📖', title: 'Pembaca Materi', val: readCount, tiers: [2, 5, 10, 15], unit: 'materi' },
+        { icon: '🎯', title: 'Penakluk Quiz', val: listQuiz.length, tiers: [2, 5, 10, 15], unit: 'quiz' },
+        { icon: '💯', title: 'Nilai Sempurna', val: perfectCount, tiers: [1, 3, 6, 10], unit: 'skor 100' },
+        { icon: '🎓', title: 'Pejuang Ujian', val: examDone.size, tiers: [1, 2, 4, 6], unit: 'ujian' },
+        { icon: '📥', title: 'Pengumpul Tugas', val: tugasCount, tiers: [1, 4, 8, 12], unit: 'tugas' },
+        { icon: '🌟', title: 'Tugas Gemilang', val: tugasHighCount, tiers: [1, 3, 6, 10], unit: 'nilai ≥ 85' }
+    ];
 
-    const unlockedCount = [
-        readCount >= 1,
-        listQuiz.length >= 1,
-        perfectCount >= 1,
-        examDone.size >= 1
-    ].filter(Boolean).length;
+    const sortedBadges = [...badgeSpecs].sort((a, b) => {
+        const la = a.tiers.filter(t => a.val >= t).length;
+        const lb = b.tiers.filter(t => b.val >= t).length;
+        if (lb !== la) return lb - la;
+        return (b.val / b.tiers[0]) - (a.val / a.tiers[0]);
+    });
+    const shownBadges = profShowAllBadges ? badgeSpecs : sortedBadges.slice(0, 2);
+    const badgesHtml = shownBadges.map(b => buildTieredBadge(b.icon, b.title, b.val, b.tiers, b.unit)).join('');
+
+    const historyItems = [
+        ...listQuiz.map(x => ({
+            sortAt: Number(x.lastAt || 0),
+            html: `
+                <div class="prof-item">
+                    <div style="min-width:0">
+                        <div class="prof-item-title">${esc(x.judul)}</div>
+                        <div class="prof-item-sub">${x.attempts}× percobaan · ${x.lastAt ? new Date(x.lastAt).toLocaleDateString('id-ID') : '-'}</div>
+                    </div>
+                    <div style="display:flex;align-items:center;gap:10px;flex-shrink:0">
+                        <span class="prof-score ${x.best >= 80 ? 'good' : ''}">Skor ${x.best}</span>
+                        ${quizMap.has(x.id) ? `<a class="btn sm ghost" href="#quiz/${esc(x.id)}">Ulangi</a>` : ''}
+                    </div>
+                </div>`
+        })),
+        ...[...examDone.values()].map(ex => ({
+            sortAt: Number(ex.created_at || 0),
+            html: `
+                <div class="prof-item">
+                    <div style="min-width:0">
+                        <div class="prof-item-title">${esc(ex.judul)}</div>
+                        <div class="prof-item-sub">Ujian · ${ex.created_at ? new Date(ex.created_at).toLocaleDateString('id-ID') : '-'}</div>
+                    </div>
+                    <span class="prof-score exam">✓ Dikumpulkan</span>
+                </div>`
+        }))
+    ].sort((a, b) => b.sortAt - a.sortAt);
+
+    const shownHistory = profShowAllHistory ? historyItems : historyItems.slice(0, 3);
 
     area.removeAttribute('aria-hidden');
     area.innerHTML = `
         <div class="prof-stats">
             <div class="prof-stat"><span>Materi Dibaca</span><b>${readCount}</b></div>
             <div class="prof-stat"><span>Quiz Selesai</span><b>${listQuiz.length}</b></div>
+            <div class="prof-stat"><span>Tugas Terkumpul</span><b>${tugasCount}</b></div>
             <div class="prof-stat"><span>Rata-rata Skor</span><b>${listQuiz.length ? avgScore : '-'}</b></div>
-            <div class="prof-stat"><span>Ujian Diikuti</span><b>${examDone.size}</b></div>
         </div>
 
         <div class="prof-section">
             <div class="prof-section-head">
                 <h3>🏅 Lencana Pencapaian</h3>
-                <span class="prof-note-status">${unlockedCount} / 4 aktif</span>
+                <button type="button" class="prof-link-btn" onclick="profShowAllBadges=!profShowAllBadges;renderProfilStatsArea(profResultsCache||[],profTugasCache||[])">${profShowAllBadges ? 'Ringkas' : `Lihat semua (${badgeSpecs.length}) →`}</button>
             </div>
             <div class="prof-badges prof-badges-2">
                 ${badgesHtml}
@@ -970,31 +1031,12 @@ function renderProfilStatsArea(rows) {
 
         <div class="prof-section">
             <div class="prof-section-head">
-                <h3>🎮 Koleksi Quiz &amp; Ujian</h3>
+                <h3>📝 Riwayat Pengerjaan</h3>
+                ${historyItems.length > 3 ? `<button type="button" class="prof-link-btn" onclick="profShowAllHistory=!profShowAllHistory;renderProfilStatsArea(profResultsCache||[],profTugasCache||[])">${profShowAllHistory ? 'Ringkas' : `Lihat semua (${historyItems.length}) →`}</button>` : ''}
             </div>
-            ${listQuiz.length || examDone.size ? `
+            ${historyItems.length ? `
                 <div class="prof-collection">
-                    ${listQuiz.map(x => `
-                        <div class="prof-item">
-                            <div style="min-width:0">
-                                <div class="prof-item-title">${esc(x.judul)}</div>
-                                <div class="prof-item-sub">${x.attempts}× percobaan · ${x.lastAt ? new Date(x.lastAt).toLocaleDateString('id-ID') : '-'}</div>
-                            </div>
-                            <div style="display:flex;align-items:center;gap:10px;flex-shrink:0">
-                                <span class="prof-score ${x.best >= 80 ? 'good' : ''}">Skor ${x.best}</span>
-                                ${quizMap.has(x.id) ? `<a class="btn sm ghost" href="#quiz/${esc(x.id)}">Ulangi</a>` : ''}
-                            </div>
-                        </div>
-                    `).join('')}
-                    ${[...examDone.values()].map(ex => `
-                        <div class="prof-item">
-                            <div style="min-width:0">
-                                <div class="prof-item-title">${esc(ex.judul)}</div>
-                                <div class="prof-item-sub">Ujian · ${ex.created_at ? new Date(ex.created_at).toLocaleDateString('id-ID') : '-'}</div>
-                            </div>
-                            <span class="prof-score exam">✓ Dikumpulkan</span>
-                        </div>
-                    `).join('')}
+                    ${shownHistory.map(h => h.html).join('')}
                 </div>
             ` : `<div class="empty" style="padding:24px">Belum ada quiz yang dikerjakan. Yuk mulai latihan di tab <b>Quiz</b>!</div>`}
         </div>
@@ -1035,7 +1077,6 @@ function profil() {
                         <div class="prof-meta">${esc(klsLabel)} · ${esc(st.email)}</div>
                     </div>
                 </div>
-                <button type="button" class="btn sm ghost" style="color:var(--danger)" onclick="confirmStudentLogout(()=>location.hash='#home')">Keluar Akun</button>
             </div>
 
             <div id="prof_stats_area" aria-hidden="true">
@@ -1089,10 +1130,12 @@ function profil() {
             <div class="prof-section">
                 <div class="prof-section-head">
                     <h3>📝 Catatan Belajar Pribadi</h3>
-                    <span id="prof_note_status" class="prof-note-status">Tersimpan di perangkat ini</span>
+                    <span id="prof_note_status" class="prof-note-status"></span>
                 </div>
                 <textarea id="prof_note_input" class="prof-notes" rows="4" placeholder="Tulis rumus penting, ringkasan, atau target belajarmu di sini...">${esc(savedNote)}</textarea>
             </div>
+
+            <button type="button" class="btn ghost" style="width:100%;justify-content:center;color:var(--danger);border-color:#fecaca;background:var(--surface)" onclick="confirmStudentLogout(()=>location.hash='#home')">Keluar Akun</button>
         </div>
     `;
 
@@ -1107,13 +1150,17 @@ function profil() {
 
     const hasCached = profResultsCache !== null && profResultsEmail === st.email;
     if (hasCached) {
-        renderProfilStatsArea(profResultsCache);
+        renderProfilStatsArea(profResultsCache, profTugasCache || []);
     }
 
-    StudentAuth.getMyResults().then(rows => {
+    Promise.all([
+        StudentAuth.getMyResults().catch(() => []),
+        typeof TugasAPI !== 'undefined' ? TugasAPI.mySubmissions().catch(() => []) : Promise.resolve([])
+    ]).then(([rows, tRows]) => {
         profResultsCache = rows || [];
+        profTugasCache = tRows || [];
         profResultsEmail = st.email;
-        renderProfilStatsArea(profResultsCache);
+        renderProfilStatsArea(profResultsCache, profTugasCache);
     });
 }
 
@@ -1614,7 +1661,7 @@ shell(null, [
     ['Materi',   '#materi',   'materi'],
     ['Quiz',     '#quiz',     'quiz'],
     ['Simulasi', '#simulasi', 'simulasi'],
-    ['Tugas',    '#tugas',    'tugas'],
+    ['Tugas <span class="nav-tugas-badge" hidden></span>', '#tugas', 'tugas'],
 ]);
 
 document.body.insertAdjacentHTML('beforeend', `
@@ -1638,9 +1685,12 @@ document.body.insertAdjacentHTML('beforeend', `
         <a href="#tugas">
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="22 12 16 12 14 15 10 15 8 12 2 12"/><path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/></svg>
             <span>Tugas</span>
+            <span class="nav-tugas-badge" hidden></span>
         </a>
     </nav>
 `);
+
+if (typeof loadMyTugasSubmissions === 'function') loadMyTugasSubmissions(false);
 
 footer();
 updateStudentNavAuth();

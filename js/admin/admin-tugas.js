@@ -189,14 +189,6 @@ function pTugas() {
   }
 
   if (tugasViewMode === "edit") {
-    const kelasOptions = [
-      `<option value="Semua" ${!item.kelas || item.kelas === "Semua" ? "selected" : ""}>Semua Kelas</option>`,
-      `<option value="X" ${item.kelas === "X" ? "selected" : ""}>Semua Kelas X</option>`,
-      `<option value="XI" ${item.kelas === "XI" ? "selected" : ""}>Semua Kelas XI</option>`,
-      `<option value="XII" ${item.kelas === "XII" ? "selected" : ""}>Semua Kelas XII</option>`,
-      ...(D.daftar_kelas || []).map((k) => `<option value="${esc(k)}" ${item.kelas === k ? "selected" : ""}>${esc(/^kelas\b/i.test(k) ? k : "Kelas " + k)}</option>`)
-    ].join("");
-
     return `
       ${renderBreadcrumb([
         { label: "Tugas", onClick: "curTugasKls=null;curTugasId=null;draw()" },
@@ -207,16 +199,8 @@ function pTugas() {
         <label style="margin-top:0">Judul Tugas</label>
         <input id="tg_judul" type="text" value="${esc(item.judul)}" placeholder="Contoh: Tugas 1 — Latihan Soal GLBB" />
 
-        <div class="row" style="gap:12px;margin-top:14px">
-          <div style="flex:1;min-width:180px">
-            <label style="margin-top:0">Target Kelas</label>
-            <select id="tg_kelas">${kelasOptions}</select>
-          </div>
-          <div style="flex:1;min-width:180px">
-            <label style="margin-top:0">Tenggat Waktu (Opsional)</label>
-            <input id="tg_deadline" type="datetime-local" value="${esc(item.deadline || "")}" />
-          </div>
-        </div>
+        <label>Tenggat Waktu (Opsional)</label>
+        <input id="tg_deadline" type="datetime-local" value="${esc(item.deadline || "")}" />
 
         <label>Instruksi / Deskripsi Tugas</label>
         <textarea id="tg_desc" style="min-height:140px" placeholder="Jelaskan soal atau instruksi pengerjaan (misal: Kerjakan halaman 24 no 1–5 di buku tulis, lalu foto atau gabung jadi PDF).">${esc(item.deskripsi || "")}</textarea>
@@ -311,9 +295,11 @@ function pTugas() {
 
     <details open style="background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:12px 16px;margin-bottom:14px">
       <summary style="cursor:pointer;font-weight:700;font-size:14px;color:var(--text)">Sudah Mengumpulkan (${subsFiltered.length} siswa)</summary>
-      <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:10px;margin-top:12px">
-        ${tugasSubLoading ? `<div style="font-size:13.5px;color:var(--text-muted)">Memuat pengumpulan tugas...</div>` : (subCards || `<div style="font-size:13.5px;color:var(--text-muted)">Belum ada siswa yang mengumpulkan tugas ini.</div>`)}
-      </div>
+      ${tugasSubLoading
+        ? `<div style="margin-top:12px;font-size:13.5px;color:var(--text-muted)">Memuat pengumpulan tugas...</div>`
+        : (subsFiltered.length
+            ? `<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:10px;margin-top:12px">${subCards}</div>`
+            : `<div style="margin-top:12px;font-size:13.5px;color:var(--text-muted)">Belum ada siswa yang mengumpulkan tugas ini.</div>`)}
     </details>
 
     ${notSubmitted.length ? `
@@ -330,7 +316,6 @@ function pTugas() {
 function saveTugasForm() {
   const judul = ($("#tg_judul").value || "").trim();
   if (!judul) return toast("Judul tugas tidak boleh kosong");
-  const kelas = $("#tg_kelas").value || curTugasKls || "Semua";
   const deadline = $("#tg_deadline").value || "";
   const deskripsi = ($("#tg_desc").value || "").trim();
   const published = $("#tg_pub").checked;
@@ -338,12 +323,12 @@ function saveTugasForm() {
   D.tugas = getTugasList();
   if (curTugasId === "__new__") {
     const newId = "tg_" + Date.now();
-    D.tugas.unshift({ id: newId, judul, kelas, deadline, deskripsi, published, createdAt: Date.now() });
+    D.tugas.unshift({ id: newId, judul, kelas: curTugasKls || "Semua", deadline, deskripsi, published, createdAt: Date.now() });
     curTugasId = newId;
   } else {
     const idx = D.tugas.findIndex((x) => x.id === curTugasId);
     if (idx !== -1) {
-      D.tugas[idx] = { ...D.tugas[idx], judul, kelas, deadline, deskripsi, published };
+      D.tugas[idx] = { ...D.tugas[idx], judul, kelas: D.tugas[idx].kelas || curTugasKls || "Semua", deadline, deskripsi, published };
     }
   }
   tugasViewMode = "submissions";

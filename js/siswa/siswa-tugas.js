@@ -31,12 +31,64 @@ async function loadMyTugasSubmissions(force = false) {
         myTugasSubsLoaded = true;
         myTugasSubsEmail = stEmail;
         myTugasSubsLoading = false;
+        if (typeof updateTugasBadge === 'function') updateTugasBadge();
         const [k] = (location.hash || '').slice(1).split('/');
         if (k === 'tugas') {
             const curId = (location.hash || '').slice(1).split('/')[1];
             tugas(curId);
+        } else if (k === 'home' || !k) {
+            if (typeof renderHomeTugasBanner === 'function') renderHomeTugasBanner();
         }
     }
+}
+
+function getPendingTugasList() {
+    const st = typeof StudentAuth !== 'undefined' ? StudentAuth.getStudent() : null;
+    if (!st || !st.kelas) return [];
+    const allTugas = (D.tugas || []).filter(x => x && x.published !== false);
+    const doneIds = new Set((myTugasSubsCache || []).map(s => s.tugas_id));
+    return allTugas.filter(t => {
+        const match = !t.kelas || t.kelas === 'Semua' || (typeof matchTugasKelas === 'function' ? matchTugasKelas(st.kelas, t.kelas) : t.kelas === st.kelas);
+        return match && !doneIds.has(t.id) && !isTugasPastDeadline(t.deadline);
+    });
+}
+
+function updateTugasBadge() {
+    const count = getPendingTugasList().length;
+    document.querySelectorAll('a[href="#tugas"] .nav-tugas-badge').forEach(el => {
+        el.textContent = count > 0 ? (count > 9 ? '9+' : String(count)) : '';
+        el.hidden = count === 0;
+    });
+}
+
+function renderHomeTugasBanner() {
+    const slot = document.getElementById('home_tugas_banner');
+    if (!slot) return;
+    if (isCloudSyncing) {
+        slot.innerHTML = '';
+        return;
+    }
+    const pending = getPendingTugasList();
+    if (!pending.length) {
+        slot.innerHTML = '';
+        return;
+    }
+    const first = pending[0];
+    const targetHash = pending.length === 1 ? `#tugas/${esc(first.id)}` : '#tugas';
+    const subText = pending.length === 1
+        ? `${esc(first.judul)} · Tenggat: ${esc(formatTugasDeadline(first.deadline))}`
+        : `${esc(first.judul)} dan ${pending.length - 1} tugas lainnya`;
+
+    slot.innerHTML = `
+        <div class="wrap" style="padding:18px 16px 0">
+            <a href="${targetHash}" class="home-tugas-banner">
+                <div style="min-width:0;flex:1">
+                    <div style="font-size:14px;font-weight:800;color:#92400e">📝 Ada ${pending.length} tugas belum dikumpulkan</div>
+                    <div style="font-size:13px;color:#78350f;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${subText}</div>
+                </div>
+                <span class="btn sm" style="white-space:nowrap;flex-shrink:0">Lihat →</span>
+            </a>
+        </div>`;
 }
 
 function formatTugasDeadline(val) {
@@ -143,6 +195,7 @@ function tugas(id) {
 
     const sub = st ? myTugasSubsCache.find(s => s.tugas_id === t.id) : null;
     const isGraded = sub && sub.nilai !== null && sub.nilai !== undefined;
+    const pastDeadline = isTugasPastDeadline(t.deadline);
 
     const subFiles = sub && Array.isArray(sub.files) ? sub.files : [];
     const submittedTime = sub && sub.submitted_at
@@ -151,7 +204,7 @@ function tugas(id) {
     const imgFiles = subFiles.filter(f => !(f.format === 'pdf' || /\.pdf(\?|$)/i.test(f.url) || f.resourceType === 'raw'));
     const pdfFiles = subFiles.filter(f => f.format === 'pdf' || /\.pdf(\?|$)/i.test(f.url) || f.resourceType === 'raw');
 
-    const isResubmitting = !sub || tugasEditResubmitId === t.id;
+    const isResubmitting = !pastDeadline && (!sub || tugasEditResubmitId === t.id);
     const existingHtml = (sub && !isResubmitting) ? `
         <div style="margin-top:18px;padding:16px;border-radius:12px;background:#f0fdf4;border:1.5px solid #86efac">
             <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
@@ -185,7 +238,11 @@ function tugas(id) {
         </div>` : '';
 
     const uploadFormHtml = !isGraded ? (
-        isResubmitting ? `
+        pastDeadline ? `
+            <div style="margin-top:14px;padding:12px 14px;border-radius:10px;background:#fef2f2;border:1px solid #fecaca;color:#b91c1c;font-size:13.5px;font-weight:600">
+                ⛔ Batas waktu pengumpulan telah berakhir (${esc(formatTugasDeadline(t.deadline))}).
+            </div>`
+        : isResubmitting ? `
             <div style="margin-top:16px;border-top:1px solid var(--border);padding-top:16px">
                 <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px">
                     <b style="font-size:15px">${sub ? 'Ganti / Kirim Ulang Jawaban' : 'Upload Jawaban (Foto / PDF)'}</b>
@@ -300,6 +357,12 @@ function renderTugasPendingList() {
 }
 
 async function submitTugasSiswa(tugasId) {
+    const tObj = (D.tugas || []).find(x => x && x.id === tugasId);
+    if (tObj && isTugasPastDeadline(tObj.deadline)) {
+        alert('Batas waktu pengumpulan tugas ini telah berakhir.');
+        tugas(tugasId);
+        return;
+    }
     if (!tugasKeepFiles.length && !tugasPendingFiles.length) {
         alert('Pilih minimal 1 foto atau file PDF terlebih dahulu.');
         return;
@@ -326,6 +389,7 @@ async function submitTugasSiswa(tugasId) {
         tugasPendingFiles = [];
         tugasKeepFiles = [];
         tugasEditResubmitId = null;
+        if (typeof updateTugasBadge === 'function') updateTugasBadge();
         tugas(tugasId);
     } catch (e) {
         if (statusEl) statusEl.textContent = e.message || 'Gagal mengirim tugas.';
@@ -335,6 +399,12 @@ async function submitTugasSiswa(tugasId) {
 
 if (typeof StudentAuth !== 'undefined') {
     StudentAuth.onChange(() => {
-        if ((location.hash || '').startsWith('#tugas')) route();
+        myTugasSubsLoaded = false;
+        myTugasSubsCache = [];
+        if (typeof updateTugasBadge === 'function') updateTugasBadge();
+        if (typeof loadMyTugasSubmissions === 'function') loadMyTugasSubmissions(false);
+        const h = location.hash || '#home';
+        if (h.startsWith('#tugas')) route();
+        else if (h === '#home' || h === '') renderHomeTugasBanner();
     });
 }

@@ -4279,6 +4279,16 @@ body.exam-focus .student-nav-auth {
     padding: 5px 10px;
     font-size: 12px;
   }
+
+  .prof-item {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+  }
+
+  .prof-item > div:last-child {
+    justify-content: space-between;
+  }
 }
 
 @media (max-width: 520px) {
@@ -4361,6 +4371,30 @@ body.exam-focus .student-nav-auth {
 
 .prof-badge.tier-3 .prof-badge-tier { color: #15803d; }
 .prof-badge.tier-3 .prof-badge-bar > div { background: #16a34a; }
+
+.prof-badge.tier-4 {
+  background: #f0f9ff;
+  border-color: #7dd3fc;
+}
+
+.prof-badge.tier-4 .prof-badge-tier { color: #0369a1; }
+.prof-badge.tier-4 .prof-badge-bar > div { background: #0891b2; }
+
+.prof-link-btn {
+  border: 0;
+  background: transparent;
+  color: var(--primary);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  padding: 0;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.prof-link-btn:hover {
+  color: var(--primary-hover);
+}
 
 @media (max-width: 768px) {
   .prof-badges-2 { grid-template-columns: 1fr; }
@@ -4536,4 +4570,60 @@ body.exam-focus .student-nav-auth {
     color: var(--primary);
     font-weight: 700;
   }
+
+  .mobile-bottom-nav a[href="#tugas"] {
+    position: relative;
+  }
+
+  .mobile-bottom-nav .nav-tugas-badge {
+    position: absolute;
+    top: 4px;
+    right: calc(50% - 19px);
+  }
+}
+
+/* =====================================================
+   BADGE & BANNER PENGINGAT TUGAS SISWA
+   ===================================================== */
+header.top nav a[href="#tugas"] {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.nav-tugas-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 17px;
+  height: 17px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: var(--danger);
+  color: #ffffff;
+  font-size: 10.5px;
+  font-weight: 800;
+  line-height: 1;
+}
+
+.nav-tugas-badge[hidden] {
+  display: none;
+}
+
+.home-tugas-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 14px 16px;
+  border-radius: 14px;
+  background: #fffbeb;
+  border: 1.5px solid #fde68a;
+  text-decoration: none;
+  transition: border-color var(--ease), transform var(--ease);
+}
+
+.home-tugas-banner:hover {
+  border-color: #f59e0b;
 }
