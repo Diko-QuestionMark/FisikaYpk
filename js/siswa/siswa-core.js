@@ -63,6 +63,7 @@ function route() {
     }
 
     if (typeof stopSimLoop === 'function') stopSimLoop();
+    document.body.classList.toggle('hide-bottom-nav', Boolean(id));
     setNav(page);
     scrollTo(0, 0);
     ({ home, materi, quiz, tugas, simulasi, profil }[page] || home)(id);
@@ -1615,6 +1616,31 @@ shell(null, [
     ['Tugas',    '#tugas',    'tugas'],
     ['Simulasi', '#simulasi', 'simulasi'],
 ]);
+
+document.body.insertAdjacentHTML('beforeend', `
+    <nav class="mobile-bottom-nav" id="mobile_bottom_nav" aria-label="Navigasi utama">
+        <a href="#home">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 9.5L12 3l9 6.5V20a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1V9.5z"/></svg>
+            <span>Beranda</span>
+        </a>
+        <a href="#materi">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/></svg>
+            <span>Materi</span>
+        </a>
+        <a href="#quiz">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="3"/><path d="m9 12 2 2 4-4"/></svg>
+            <span>Quiz</span>
+        </a>
+        <a href="#tugas">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><path d="M9 15h6"/><path d="M9 11h6"/></svg>
+            <span>Tugas</span>
+        </a>
+        <a href="#simulasi">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2v4m0 12v4M4.93 4.93l2.83 2.83m8.48 8.48 2.83 2.83M2 12h4m12 0h4M4.93 19.07l2.83-2.83m8.48-8.48 2.83-2.83"/></svg>
+            <span>Simulasi</span>
+        </a>
+    </nav>
+`);
 
 footer();
 updateStudentNavAuth();

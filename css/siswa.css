@@ -4479,3 +4479,61 @@ body.exam-focus .student-nav-auth {
     padding: 0 10px;
   }
 }
+
+/* =====================================================
+   MOBILE BOTTOM NAVIGATION BAR
+   ===================================================== */
+.mobile-bottom-nav {
+  display: none;
+}
+
+@media (max-width: 640px) {
+  header.top nav,
+  footer {
+    display: none;
+  }
+
+  body:not(.hide-bottom-nav):not(.exam-focus) {
+    padding-bottom: calc(62px + env(safe-area-inset-bottom, 0px));
+  }
+
+  .mobile-bottom-nav {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 45;
+    display: grid;
+    grid-template-columns: repeat(5, 1fr);
+    min-height: 58px;
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+    background: rgba(255, 255, 255, 0.96);
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+    border-top: 1px solid var(--border);
+  }
+
+  body.hide-bottom-nav .mobile-bottom-nav,
+  body.exam-focus .mobile-bottom-nav {
+    display: none;
+  }
+
+  .mobile-bottom-nav a {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 3px;
+    padding: 6px 4px;
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--text-muted);
+    text-decoration: none;
+    transition: color var(--ease);
+  }
+
+  .mobile-bottom-nav a.active {
+    color: var(--primary);
+    font-weight: 700;
+  }
+}
