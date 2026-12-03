@@ -638,7 +638,7 @@ const TugasAPI = {
         return data;
     },
 
-    compressImage(file, maxWidth = 1280, quality = 0.78) {
+    compressImage(file, maxWidth = 1600, quality = 0.82) {
         return new Promise((resolve) => {
             if (!file || !String(file.type || '').startsWith('image/')) return resolve(file);
             const url = URL.createObjectURL(file);

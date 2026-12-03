@@ -204,7 +204,7 @@ function tugas(id) {
                 <div id="tg_pending_list" style="display:flex;flex-direction:column;gap:8px;margin-bottom:12px"></div>
                 <textarea id="tg_siswa_note" placeholder="Catatan tambahan untuk guru (opsional)..." style="min-height:76px;margin-bottom:12px">${sub && sub.catatan_siswa ? esc(sub.catatan_siswa) : ''}</textarea>
                 <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap">
-                    <span id="tg_upload_status" style="font-size:13px;color:var(--text-muted)">Maks. 5 file (foto otomatis dikompresi).</span>
+                    <span id="tg_upload_status" style="font-size:13px;color:var(--text-muted)">Maks. 5 file (foto atau PDF).</span>
                     <button type="button" class="btn" id="tg_submit_btn" onclick="submitTugasSiswa('${esc(t.id).replace(/'/g, "\\'")}')">Kirim Tugas</button>
                 </div>
             </div>`
