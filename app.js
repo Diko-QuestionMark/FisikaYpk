@@ -555,6 +555,47 @@ function fmt(t) {
     }
     return str.split(/```/).map((b, i) => i % 2 ? `<pre>${esc(b.trim())}</pre>` : b.split(/\n\s*\n/).map(p => { p = p.trim(); if (!p) return ''; return p.split('\n').map(l => l.startsWith('## ') ? `<h3>${esc(l.slice(3))}</h3>` : `<p>${esc(l)}</p>`).join('') }).join('')).join('');
 }
+/* Render teks biasa yang mengandung rumus $...$, $$...$$, \(...\), \[...\] via KaTeX */
+function hasMathExpr(t) {
+    return /(\$\$[^$\n]+?\$\$|\\\[[^\n]+?\\\]|\\\([^\n]+?\\\)|\$[^$\n]+?\$)/.test(String(t || ''));
+}
+function renderMathText(t) {
+    if (t === null || t === undefined) return '';
+    const str = String(t);
+    const re = /(\$\$[^$\n]+?\$\$|\\\[[^\n]+?\\\]|\\\([^\n]+?\\\)|\$[^$\n]+?\$)/g;
+    let out = '';
+    let last = 0;
+    let m;
+    while ((m = re.exec(str)) !== null) {
+        if (m.index > last) out += esc(str.slice(last, m.index));
+        const tok = m[0];
+        let tex = '';
+        let displayMode = false;
+        if (tok.startsWith('$$') && tok.endsWith('$$')) {
+            tex = tok.slice(2, -2).trim();
+            displayMode = true;
+        } else if (tok.startsWith('\\[') && tok.endsWith('\\]')) {
+            tex = tok.slice(2, -2).trim();
+            displayMode = true;
+        } else if (tok.startsWith('\\(') && tok.endsWith('\\)')) {
+            tex = tok.slice(2, -2).trim();
+        } else {
+            tex = tok.slice(1, -1).trim();
+        }
+        if (tex && window.katex) {
+            try {
+                out += window.katex.renderToString(tex, { throwOnError: false, displayMode });
+            } catch (e) {
+                out += esc(tok);
+            }
+        } else {
+            out += esc(tok);
+        }
+        last = re.lastIndex;
+    }
+    if (last < str.length) out += esc(str.slice(last));
+    return out;
+}
 /* Cuplikan/ringkasan otomatis dari teks isi materi */
 function cuplikan(html, len = 120) {
     if (!html) return '';

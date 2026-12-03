@@ -95,6 +95,7 @@ function refreshSampulUI() {
   if (chipImg && isData) chipImg.src = val;
   inp.style.display = isData ? "none" : "block";
   if (btnDel) btnDel.style.display = val ? "inline-flex" : "none";
+  refreshMateriMetaSummary();
 }
 
 function hapusGambarSampul() {
@@ -104,6 +105,37 @@ function hapusGambarSampul() {
   if (f) f.value = "";
   refreshSampulUI();
   updateLivePreview();
+}
+
+function toggleMateriSettings() {
+  const body = document.getElementById("materi_meta_body");
+  const caret = document.getElementById("materi_meta_caret");
+  if (!body) return;
+  const isHidden = body.style.display === "none";
+  body.style.display = isHidden ? "block" : "none";
+  if (caret) caret.textContent = isHidden ? "Tutup ▴" : "Atur ▾";
+}
+
+function refreshMateriMetaSummary() {
+  const el = document.getElementById("materi_meta_chips");
+  if (!el) return;
+  const topikSel = document.getElementById("topik");
+  const kelasSel = document.getElementById("kelas_materi");
+  const quizSel = document.getElementById("quiz_terkait");
+  const sampulInp = document.getElementById("gambar_sampul");
+
+  const topikText = topikSel?.options[topikSel.selectedIndex]?.text || "Umum";
+  const kelasText = kelasSel?.options[kelasSel.selectedIndex]?.text || "Semua Kelas";
+  const quizVal = (quizSel?.value || "").trim();
+  const quizText = quizVal ? (quizSel?.options[quizSel.selectedIndex]?.text || "Ada Kuis") : "Tanpa Kuis";
+  const hasSampul = Boolean((sampulInp?.value || "").trim());
+
+  const chips = [topikText, kelasText, quizText];
+  if (hasSampul) chips.push("Sampul ✓");
+
+  el.innerHTML = chips
+    .map((c) => `<span style="display:inline-flex;align-items:center;padding:3px 9px;border-radius:999px;background:var(--surface);border:1px solid var(--border);font-size:12px;font-weight:600;color:var(--text)">${esc(c)}</span>`)
+    .join("");
 }
 
 function getTopikVisual(topik) {
@@ -259,41 +291,58 @@ function pMateri() {
             <input id="j" value="${esc(m.judul)}" placeholder="Contoh: Hakikat Fisika" oninput="updateLivePreview()">
           </div>
 
-          <div style="display:grid;grid-template-columns:repeat(auto-fit, minmax(150px, 1fr));gap:10px;margin-bottom:12px">
-            <div>
-              <label style="margin-top:0">Topik</label>
-              <select id="topik" onchange="updateLivePreview()">
-                ${TOPIK_LIST.map((t) => `<option value="${esc(t.id)}" ${curTopik === t.id ? "selected" : ""}>${esc(t.label)}</option>`).join("")}
-              </select>
-            </div>
-            <div>
-              <label style="margin-top:0">Untuk Kelas</label>
-              <select id="kelas_materi">
-                ${KELAS_LEVEL_LIST.map((k) => `<option value="${esc(k.id)}" ${curKelas === k.id ? "selected" : ""}>${esc(k.label)}</option>`).join("")}
-              </select>
-            </div>
-            <div>
-              <label style="margin-top:0">Kuis Terkait</label>
-              <select id="quiz_terkait" onchange="updateLivePreview()">
-                <option value="">Tidak ada</option>
-                ${quizOpts}
-              </select>
-            </div>
-          </div>
-
-          <div style="margin-bottom:14px">
-            <label style="margin-top:0">Gambar Sampul</label>
-            <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
-              <div id="sampul_chip" style="display:${String(m.gambar || "").startsWith("data:") ? "inline-flex" : "none"};align-items:center;gap:8px;flex:1;min-width:180px;height:44px;box-sizing:border-box;padding:0 12px;background:var(--bg);border:1px solid var(--border);border-radius:10px;font-size:13px;font-weight:600;color:var(--text)">
-                <img id="sampul_chip_img" src="${String(m.gambar || "").startsWith("data:") ? esc(m.gambar) : ""}" alt="" style="width:28px;height:28px;border-radius:6px;object-fit:cover">
-                <span>✓ Sampul terpasang</span>
+          <div style="margin-bottom:14px;border:1px solid var(--border);border-radius:12px;background:var(--bg);overflow:hidden">
+            <button type="button" id="materi_meta_toggle" onclick="toggleMateriSettings()" style="width:100%;display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 12px;background:transparent;border:0;cursor:pointer;text-align:left;font:inherit">
+              <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;min-width:0">
+                <span style="font-size:12.5px;font-weight:700;color:var(--text-muted);margin-right:2px">Pengaturan:</span>
+                <span id="materi_meta_chips" style="display:inline-flex;align-items:center;gap:6px;flex-wrap:wrap">
+                  <span style="display:inline-flex;align-items:center;padding:3px 9px;border-radius:999px;background:var(--surface);border:1px solid var(--border);font-size:12px;font-weight:600;color:var(--text)">${esc(TOPIK_MAP[curTopik] || "Umum")}</span>
+                  <span style="display:inline-flex;align-items:center;padding:3px 9px;border-radius:999px;background:var(--surface);border:1px solid var(--border);font-size:12px;font-weight:600;color:var(--text)">${esc((KELAS_LEVEL_LIST.find((k) => k.id === curKelas) || {}).label || "Semua Kelas")}</span>
+                  <span style="display:inline-flex;align-items:center;padding:3px 9px;border-radius:999px;background:var(--surface);border:1px solid var(--border);font-size:12px;font-weight:600;color:var(--text)">${esc(m.quizId ? ((D.quiz || []).find((q) => q.id === m.quizId)?.judul || "Ada Kuis") : "Tanpa Kuis")}</span>
+                  ${m.gambar ? `<span style="display:inline-flex;align-items:center;padding:3px 9px;border-radius:999px;background:var(--surface);border:1px solid var(--border);font-size:12px;font-weight:600;color:var(--text)">Sampul ✓</span>` : ""}
+                </span>
               </div>
-              <input id="gambar_sampul" value="${esc(m.gambar || "")}" placeholder="Path (aset/...) atau URL gambar sampul..." style="flex:1;min-width:180px;height:44px;box-sizing:border-box;display:${String(m.gambar || "").startsWith("data:") ? "none" : "block"}" oninput="refreshSampulUI();updateLivePreview()">
-              <label class="btn sm ghost" style="margin:0;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:6px;height:44px;box-sizing:border-box;padding:0 14px">
-                📁 Unggah
-                <input type="file" id="file_gambar_sampul" accept="image/*" hidden onchange="handleGambarUpload(this)">
-              </label>
-              <button type="button" id="btn_hapus_sampul" class="btn sm ghost" onclick="hapusGambarSampul()" title="Hapus gambar sampul" style="color:var(--danger);height:44px;box-sizing:border-box;padding:0 14px;align-items:center;justify-content:center;display:${m.gambar ? "inline-flex" : "none"}">Hapus</button>
+              <span id="materi_meta_caret" style="font-size:12px;font-weight:700;color:var(--primary);white-space:nowrap">Atur ▾</span>
+            </button>
+
+            <div id="materi_meta_body" style="display:none;padding:12px;border-top:1px solid var(--border);background:var(--surface)">
+              <div style="display:grid;grid-template-columns:repeat(auto-fit, minmax(150px, 1fr));gap:10px;margin-bottom:12px">
+                <div>
+                  <label style="margin-top:0">Topik</label>
+                  <select id="topik" onchange="refreshMateriMetaSummary();updateLivePreview()">
+                    ${TOPIK_LIST.map((t) => `<option value="${esc(t.id)}" ${curTopik === t.id ? "selected" : ""}>${esc(t.label)}</option>`).join("")}
+                  </select>
+                </div>
+                <div>
+                  <label style="margin-top:0">Untuk Kelas</label>
+                  <select id="kelas_materi" onchange="refreshMateriMetaSummary()">
+                    ${KELAS_LEVEL_LIST.map((k) => `<option value="${esc(k.id)}" ${curKelas === k.id ? "selected" : ""}>${esc(k.label)}</option>`).join("")}
+                  </select>
+                </div>
+                <div>
+                  <label style="margin-top:0">Kuis Terkait</label>
+                  <select id="quiz_terkait" onchange="refreshMateriMetaSummary();updateLivePreview()">
+                    <option value="">Tidak ada</option>
+                    ${quizOpts}
+                  </select>
+                </div>
+              </div>
+
+              <div>
+                <label style="margin-top:0">Gambar Sampul</label>
+                <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+                  <div id="sampul_chip" style="display:${String(m.gambar || "").startsWith("data:") ? "inline-flex" : "none"};align-items:center;gap:8px;flex:1;min-width:180px;height:44px;box-sizing:border-box;padding:0 12px;background:var(--bg);border:1px solid var(--border);border-radius:10px;font-size:13px;font-weight:600;color:var(--text)">
+                    <img id="sampul_chip_img" src="${String(m.gambar || "").startsWith("data:") ? esc(m.gambar) : ""}" alt="" style="width:28px;height:28px;border-radius:6px;object-fit:cover">
+                    <span>✓ Sampul terpasang</span>
+                  </div>
+                  <input id="gambar_sampul" value="${esc(m.gambar || "")}" placeholder="Path (aset/...) atau URL gambar sampul..." style="flex:1;min-width:180px;height:44px;box-sizing:border-box;display:${String(m.gambar || "").startsWith("data:") ? "none" : "block"}" oninput="refreshSampulUI();updateLivePreview()">
+                  <label class="btn sm ghost" style="margin:0;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:6px;height:44px;box-sizing:border-box;padding:0 14px">
+                    📁 Unggah
+                    <input type="file" id="file_gambar_sampul" accept="image/*" hidden onchange="handleGambarUpload(this)">
+                  </label>
+                  <button type="button" id="btn_hapus_sampul" class="btn sm ghost" onclick="hapusGambarSampul()" title="Hapus gambar sampul" style="color:var(--danger);height:44px;box-sizing:border-box;padding:0 14px;align-items:center;justify-content:center;display:${m.gambar ? "inline-flex" : "none"}">Hapus</button>
+                </div>
+              </div>
             </div>
           </div>
 
@@ -351,6 +400,24 @@ function initQuillMateri() {
   const container = document.getElementById("quill_editor");
   if (!container || !window.Quill) return;
 
+  if (!document.getElementById("mat_formula_hover_style")) {
+    const st = document.createElement("style");
+    st.id = "mat_formula_hover_style";
+    st.textContent = `
+      .ql-editor .ql-formula {
+        display: inline-block;
+        padding: 2px 5px;
+        border-radius: 4px;
+        cursor: pointer;
+        transition: background-color 0.12s ease;
+      }
+      .ql-editor .ql-formula:hover {
+        background-color: rgba(15, 23, 42, 0.08);
+      }
+    `;
+    document.head.appendChild(st);
+  }
+
   if (window.QuillResizeImage) {
     try {
       Quill.register("modules/resize", window.QuillResizeImage);
@@ -393,21 +460,17 @@ function initQuillMateri() {
 
   quillMateri = new Quill("#quill_editor", {
     theme: "snow",
-    placeholder: "Tuliskan isi materi pembelajaran di sini... Anda bisa mengatur format tulisan, rumus fisika, menyisipkan foto diagram, atau menyematkan video YouTube pendukung.",
+    placeholder: "Tulis materi di sini...",
     modules: {
       toolbar: {
         container: [
-          [{ header: [1, 2, 3, false] }],
-          ["bold", "italic", "underline", "strike"],
-          [{ color: [] }, { background: [] }],
+          [{ header: [2, 3, false] }],
+          ["bold", "italic", "underline"],
           [{ list: "ordered" }, { list: "bullet" }],
-          [{ align: [] }],
-          ["blockquote", "code-block"],
           ["link", "image", "video", "formula"],
-          ["clean"],
         ],
         handlers: {
-          formula: () => openMateriFormulaModal(),
+          formula: () => triggerMateriFormulaAction(),
         },
       },
       ...(window.QuillResizeImage
@@ -440,8 +503,9 @@ function initQuillMateri() {
     quillMateri.setContents([]);
   }
 
-  // Pasang petunjuk (tooltip) bahasa Indonesia & tombol simbol cepat di toolbar
+  // Pasang petunjuk (tooltip) bahasa Indonesia, tombol sisip media gabungan & tombol simbol cepat
   const toolbarEl = quillMateri.getModule("toolbar")?.container || container.previousElementSibling;
+  setupMateriMediaMenuBtn(toolbarEl);
   setupMateriSymbolBtn(toolbarEl);
   setupQuillTooltips(toolbarEl);
 
@@ -456,8 +520,64 @@ function initQuillMateri() {
     openMateriFormulaModal(idx, val);
   });
 
-  // Pasang live update untuk kolom pratinjau di samping
-  quillMateri.on("text-change", () => {
+  // Shortcut ala Microsoft Word: Alt + = atau Ctrl/Cmd + M untuk sisipkan/ubah teks jadi rumus
+  // + Fix Backspace agar langsung menghapus rumus (.ql-formula) saat kursor berada di belakangnya
+  quillMateri.root.addEventListener("keydown", (e) => {
+    if ((e.altKey && e.key === "=") || ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "m")) {
+      e.preventDefault();
+      triggerMateriFormulaAction();
+      return;
+    }
+    if (e.key === "Backspace") {
+      const sel = quillMateri.getSelection();
+      if (sel && sel.length === 0 && sel.index > 0) {
+        const [prevLeaf] = quillMateri.getLeaf(sel.index - 1);
+        if (prevLeaf && prevLeaf.statics && prevLeaf.statics.blotName === "formula") {
+          e.preventDefault();
+          quillMateri.deleteText(sel.index - 1, 1, "user");
+          quillMateri.setSelection(sel.index - 1, 0, "user");
+        }
+      }
+    }
+  }, true);
+
+  // Pasang live update & konversi otomatis $...$, $$...$$, \(...\), \[...\] ke rumus KaTeX
+  quillMateri.on("text-change", (delta, oldDelta, source) => {
+    if (source === "user") {
+      const sel = quillMateri.getSelection();
+      if (sel && sel.length === 0 && sel.index > 0) {
+        const [leaf, offset] = quillMateri.getLeaf(sel.index - 1);
+        if (leaf && typeof leaf.text === "string") {
+          const before = leaf.text.slice(0, offset + 1);
+          let rawLen = 0;
+          let rawExpr = "";
+          const mBlock = before.match(/\$\$([^$\n]+)\$\$$/);
+          const mParen = before.match(/\\\(([^\n]+?)\\\)$/);
+          const mBracket = before.match(/\\\[([^\n]+?)\\\]$/);
+          const mInline = before.match(/(?:^|[^$])(\$([^$\n]+)\$)$/);
+          if (mBlock) {
+            rawLen = mBlock[0].length;
+            rawExpr = mBlock[1].trim();
+          } else if (mBracket) {
+            rawLen = mBracket[0].length;
+            rawExpr = mBracket[1].trim();
+          } else if (mParen) {
+            rawLen = mParen[0].length;
+            rawExpr = mParen[1].trim();
+          } else if (mInline) {
+            rawLen = mInline[1].length;
+            rawExpr = mInline[2].trim();
+          }
+          if (rawExpr) {
+            const latex = wordMathToLatex(rawExpr);
+            const startIdx = sel.index - rawLen;
+            quillMateri.deleteText(startIdx, rawLen, "silent");
+            quillMateri.insertEmbed(startIdx, "formula", latex, "user");
+            quillMateri.setSelection(startIdx + 1, 0, "silent");
+          }
+        }
+      }
+    }
     updateLivePreview();
   });
   setTimeout(updateLivePreview, 60);
@@ -478,11 +598,8 @@ function setupQuillTooltips(toolbar) {
     { sel: ".ql-align", tip: "Perataan Teks (Kiri / Tengah / Kanan)" },
     { sel: ".ql-blockquote", tip: "Kutipan / Catatan Penting" },
     { sel: ".ql-code-block", tip: "Kotak Rumus / Blok Kode" },
-    { sel: ".ql-link", tip: "Sisipkan Tautan Web (Link)" },
-    { sel: ".ql-image", tip: "Sisipkan Gambar / Diagram" },
-    { sel: ".ql-video", tip: "Sematkan Video YouTube" },
-    { sel: ".ql-formula", tip: "Sisipkan Rumus Fisika (LaTeX / Visual)" },
-    { sel: ".ql-fisika-sym", tip: "Sisipkan Simbol Fisika Cepat (Ω, π, Δ, °)" },
+    { sel: ".ql-insert-media", tip: "Sisipkan Link, Gambar, atau Video" },
+    { sel: ".ql-formula", tip: "Sisipkan / Ubah Rumus (Alt+= atau Ctrl+M)" },
     { sel: ".ql-clean", tip: "Hapus Semua Format Teks" },
   ];
 
@@ -567,6 +684,94 @@ function sM(id, publishState) {
 /* =====================================================
    EDITOR RUMUS FISIKA (KATEX) & SIMBOL CEPAT
    ===================================================== */
+let _matSymHoverTimer = null;
+let _matMediaHoverTimer = null;
+
+function setupMateriMediaMenuBtn(toolbar) {
+  if (!toolbar || toolbar.querySelector(".ql-insert-media")) return;
+  const linkBtn = toolbar.querySelector(".ql-link");
+  const imgBtn = toolbar.querySelector(".ql-image");
+  const vidBtn = toolbar.querySelector(".ql-video");
+  const group = (linkBtn || imgBtn || vidBtn)?.parentElement;
+  if (!group) return;
+
+  [linkBtn, imgBtn, vidBtn].forEach((b) => {
+    if (b) b.style.display = "none";
+  });
+
+  const btn = document.createElement("button");
+  btn.type = "button";
+  btn.className = "ql-insert-media";
+  btn.innerHTML = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" style="display:block"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="m21 15-5-5L5 21"/></svg>`;
+  btn.style.cssText = "display:inline-flex;align-items:center;justify-content:center;width:28px;color:inherit";
+
+  const scheduleClose = () => {
+    clearTimeout(_matMediaHoverTimer);
+    _matMediaHoverTimer = setTimeout(closeMateriMediaPopover, 180);
+  };
+
+  btn.addEventListener("mouseenter", () => {
+    clearTimeout(_matMediaHoverTimer);
+    openMateriMediaPopover(btn, { linkBtn, imgBtn, vidBtn }, scheduleClose);
+  });
+  btn.addEventListener("mouseleave", scheduleClose);
+  btn.onclick = (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    const existing = document.getElementById("mat_media_popover");
+    if (existing) closeMateriMediaPopover();
+    else openMateriMediaPopover(btn, { linkBtn, imgBtn, vidBtn }, scheduleClose);
+  };
+
+  group.insertBefore(btn, group.firstChild);
+}
+
+function closeMateriMediaPopover() {
+  clearTimeout(_matMediaHoverTimer);
+  const pop = document.getElementById("mat_media_popover");
+  if (pop) pop.remove();
+}
+
+function openMateriMediaPopover(anchorBtn, targets, scheduleClose) {
+  closeMateriSymbolPopover();
+  clearTimeout(_matMediaHoverTimer);
+  if (document.getElementById("mat_media_popover")) return;
+
+  const rect = anchorBtn.getBoundingClientRect();
+  const pop = document.createElement("div");
+  pop.id = "mat_media_popover";
+  pop.style.cssText = `position:fixed;top:${Math.min(window.innerHeight - 160, rect.bottom + 6)}px;left:${Math.max(12, Math.min(window.innerWidth - 210, rect.left))}px;width:196px;background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:6px;box-shadow:0 10px 28px rgba(15,23,42,0.16);z-index:1200;display:flex;flex-direction:column;gap:2px`;
+  pop.innerHTML = `
+    <button type="button" data-media="link" style="display:flex;align-items:center;gap:8px;width:100%;padding:8px 10px;border:0;border-radius:8px;background:transparent;color:var(--text);font:inherit;font-size:13px;font-weight:600;cursor:pointer;text-align:left">🔗 Tautan (Link)</button>
+    <button type="button" data-media="image" style="display:flex;align-items:center;gap:8px;width:100%;padding:8px 10px;border:0;border-radius:8px;background:transparent;color:var(--text);font:inherit;font-size:13px;font-weight:600;cursor:pointer;text-align:left">🖼️ Gambar / Diagram</button>
+    <button type="button" data-media="video" style="display:flex;align-items:center;gap:8px;width:100%;padding:8px 10px;border:0;border-radius:8px;background:transparent;color:var(--text);font:inherit;font-size:13px;font-weight:600;cursor:pointer;text-align:left">🎬 Video YouTube</button>
+  `;
+  pop.querySelectorAll("button[data-media]").forEach((b) => {
+    b.onmouseenter = () => { b.style.background = "var(--bg)"; };
+    b.onmouseleave = () => { b.style.background = "transparent"; };
+    b.onclick = () => {
+      const kind = b.getAttribute("data-media");
+      closeMateriMediaPopover();
+      if (kind === "link" && targets.linkBtn) targets.linkBtn.click();
+      else if (kind === "image" && targets.imgBtn) targets.imgBtn.click();
+      else if (kind === "video" && targets.vidBtn) targets.vidBtn.click();
+    };
+  });
+  pop.addEventListener("mouseenter", () => clearTimeout(_matMediaHoverTimer));
+  pop.addEventListener("mouseleave", scheduleClose);
+  document.body.appendChild(pop);
+
+  setTimeout(() => {
+    const onDoc = (ev) => {
+      if (!pop.contains(ev.target) && ev.target !== anchorBtn && !anchorBtn.contains(ev.target)) {
+        closeMateriMediaPopover();
+        document.removeEventListener("click", onDoc);
+      }
+    };
+    document.addEventListener("click", onDoc);
+  }, 0);
+}
+
 function setupMateriSymbolBtn(toolbar) {
   if (!toolbar || toolbar.querySelector(".ql-fisika-sym")) return;
   const formulaBtn = toolbar.querySelector(".ql-formula");
@@ -578,25 +783,51 @@ function setupMateriSymbolBtn(toolbar) {
   btn.className = "ql-fisika-sym";
   btn.textContent = "Ω";
   btn.style.cssText = "font-weight:800;font-size:14px;width:28px;color:inherit";
+
+  const scheduleClose = () => {
+    clearTimeout(_matSymHoverTimer);
+    _matSymHoverTimer = setTimeout(closeMateriSymbolPopover, 180);
+  };
+
+  btn.addEventListener("mouseenter", () => {
+    clearTimeout(_matSymHoverTimer);
+    openMateriSymbolPopover(btn, scheduleClose);
+  });
+  btn.addEventListener("mouseleave", scheduleClose);
   btn.onclick = (e) => {
     e.preventDefault();
     e.stopPropagation();
-    toggleMateriSymbolPopover(btn);
+    const existing = document.getElementById("mat_sym_popover");
+    if (existing) closeMateriSymbolPopover();
+    else openMateriSymbolPopover(btn, scheduleClose);
   };
   group.appendChild(btn);
 }
 
 function closeMateriSymbolPopover() {
+  clearTimeout(_matSymHoverTimer);
   const pop = document.getElementById("mat_sym_popover");
   if (pop) pop.remove();
 }
 
-function toggleMateriSymbolPopover(anchorBtn) {
-  const existing = document.getElementById("mat_sym_popover");
-  if (existing) {
-    existing.remove();
-    return;
-  }
+function openMateriSymbolPopover(anchorBtn, scheduleClose) {
+  openSymbolPickerPopover(
+    anchorBtn,
+    (sym) => {
+      if (!quillMateri) return;
+      const range = quillMateri.getSelection(true) || { index: quillMateri.getLength() - 1, length: 0 };
+      quillMateri.insertText(range.index, sym, "user");
+      quillMateri.setSelection(range.index + sym.length, 0, "user");
+    },
+    scheduleClose
+  );
+}
+
+function openSymbolPickerPopover(anchorBtn, onPick, scheduleClose) {
+  closeMateriMediaPopover();
+  clearTimeout(_matSymHoverTimer);
+  if (document.getElementById("mat_sym_popover")) return;
+
   const syms = [
     "°", "Δ", "π", "θ", "λ", "μ", "ρ", "ω", "Ω", "α", "β", "γ",
     "±", "×", "÷", "·", "≈", "≠", "≤", "≥", "√", "∞", "→", "²", "³", "₀"
@@ -611,25 +842,69 @@ function toggleMateriSymbolPopover(anchorBtn) {
       ${syms.map((s) => `<button type="button" data-sym="${esc(s)}" style="height:34px;border-radius:8px;border:1px solid var(--border);background:var(--bg);color:var(--text);font:inherit;font-size:15px;font-weight:600;cursor:pointer">${esc(s)}</button>`).join("")}
     </div>
   `;
+  pop.addEventListener("mouseenter", () => clearTimeout(_matSymHoverTimer));
+  pop.addEventListener("mouseleave", scheduleClose || (() => {}));
   pop.addEventListener("click", (e) => {
     const b = e.target.closest("button[data-sym]");
-    if (!b || !quillMateri) return;
+    if (!b) return;
     const sym = b.getAttribute("data-sym");
-    const range = quillMateri.getSelection(true) || { index: quillMateri.getLength() - 1, length: 0 };
-    quillMateri.insertText(range.index, sym, "user");
-    quillMateri.setSelection(range.index + sym.length, 0, "user");
+    if (typeof onPick === "function") onPick(sym);
     closeMateriSymbolPopover();
   });
   document.body.appendChild(pop);
   setTimeout(() => {
     const onDoc = (ev) => {
       if (!pop.contains(ev.target) && ev.target !== anchorBtn) {
-        pop.remove();
+        closeMateriSymbolPopover();
         document.removeEventListener("click", onDoc);
       }
     };
     document.addEventListener("click", onDoc);
   }, 0);
+}
+
+function wordMathToLatex(raw) {
+  let s = String(raw || "").trim();
+  if (!s) return "";
+  s = s
+    .replace(/!=/g, "\\neq ")
+    .replace(/>=/g, "\\ge ")
+    .replace(/<=/g, "\\le ")
+    .replace(/\+-|±/g, "\\pm ")
+    .replace(/->/g, "\\to ")
+    .replace(/~=|≈/g, "\\approx ")
+    .replace(/×/g, "\\times ")
+    .replace(/·/g, "\\cdot ")
+    .replace(/\bsqrt\(([^()]+)\)/gi, "\\sqrt{$1}");
+
+  // Subskrip & pangkat multi-karakter ala Word (misal Power_gym -> Power_{gym}, 10^-3 -> 10^{-3})
+  s = s.replace(/([_^])(-?[a-zA-Z0-9]{2,})/g, "$1{$2}");
+
+  // Konversi pecahan ala Word (misal 1/2, F/m, (v-v_0)/t) menjadi \frac{...}{...}
+  if (!/https?:\/\//i.test(s) && !/\\frac\b/.test(s)) {
+    const stripParens = (tok) => (tok.startsWith("(") && tok.endsWith(")") ? tok.slice(1, -1) : tok);
+    s = s.replace(
+      /(\([^()]+\)|\\?[a-zA-Z0-9_^{}]+)\s*\/\s*(\([^()]+\)|\\?[a-zA-Z0-9_^{}]+)/g,
+      (_, num, den) => `\\frac{${stripParens(num)}}{${stripParens(den)}}`
+    );
+  }
+  return s.trim();
+}
+
+function triggerMateriFormulaAction() {
+  if (!quillMateri) return;
+  const sel = quillMateri.getSelection(true);
+  if (sel && sel.length > 0) {
+    const selectedText = quillMateri.getText(sel.index, sel.length).trim();
+    if (selectedText) {
+      const latex = wordMathToLatex(selectedText);
+      quillMateri.deleteText(sel.index, sel.length, "user");
+      quillMateri.insertEmbed(sel.index, "formula", latex, "user");
+      quillMateri.setSelection(sel.index + 1, 0, "user");
+      return;
+    }
+  }
+  openMateriFormulaModal();
 }
 
 function closeMateriFormulaModal() {
@@ -638,30 +913,160 @@ function closeMateriFormulaModal() {
 }
 
 function openMateriFormulaModal(editIndex = null, initialLatex = "") {
-  closeMateriFormulaModal();
-  closeMateriSymbolPopover();
   if (!quillMateri) return;
-
   const sel = quillMateri.getSelection(true);
   const insertAt = editIndex !== null ? editIndex : (sel ? sel.index : Math.max(0, quillMateri.getLength() - 1));
+  openFormulaPickerModal({
+    title: editIndex !== null ? "Edit Rumus Fisika" : "Sisipkan Rumus Fisika",
+    submitLabel: editIndex !== null ? "Simpan Rumus" : "Sisipkan Rumus (Enter)",
+    initialLatex,
+    onSave: (val) => {
+      if (editIndex !== null) {
+        quillMateri.deleteText(editIndex, 1, "user");
+      }
+      quillMateri.insertEmbed(insertAt, "formula", val, "user");
+      quillMateri.setSelection(insertAt + 1, 0, "user");
+    },
+  });
+}
 
-  const snippets = [
-    { label: "a/b", latex: "\\frac{1}{2}", title: "Pecahan" },
-    { label: "√x", latex: "\\sqrt{gd}", title: "Akar Kuadrat" },
-    { label: "x²", latex: "x^{2}", title: "Pangkat" },
-    { label: "v₀", latex: "v_{0}", title: "Subskrip / Indeks" },
-    { label: "sin θ", latex: "\\sin 30^{\\circ}", title: "Trigonometri & Derajat" },
-    { label: "v⃗", latex: "\\vec{v}", title: "Vektor" },
-    { label: "Δ", latex: "\\Delta ", title: "Delta" },
-    { label: "π", latex: "\\pi ", title: "Pi" },
-    { label: "θ", latex: "\\theta ", title: "Theta" },
-    { label: "λ", latex: "\\lambda ", title: "Lambda" },
-    { label: "ρ", latex: "\\rho ", title: "Rho (Massa Jenis)" },
-    { label: "ω", latex: "\\omega ", title: "Omega Kecil" },
-    { label: "Ω", latex: "\\Omega ", title: "Ohm" },
-    { label: "±", latex: "\\pm ", title: "Plus Minus" },
-    { label: "·", latex: "\\cdot ", title: "Titik Kali" },
-    { label: "×", latex: "\\times ", title: "Kali" },
+function openFormulaPickerModal({ title = "Sisipkan Rumus Fisika", submitLabel = "Sisipkan Rumus (Enter)", initialLatex = "", onSave } = {}) {
+  closeMateriFormulaModal();
+  closeMateriSymbolPopover();
+
+  const categories = [
+    {
+      id: "pecahan",
+      label: "x/y Pecahan",
+      items: [
+        { label: "a/b", latex: "\\frac{a}{b}", title: "Pecahan" },
+        { label: "1/2", latex: "\\frac{1}{2}", title: "Setengah" },
+        { label: "dy/dx", latex: "\\frac{dy}{dx}", title: "Turunan" },
+        { label: "∂y/∂x", latex: "\\frac{\\partial y}{\\partial x}", title: "Turunan Parsial" },
+      ],
+    },
+    {
+      id: "skrip",
+      label: "eˣ Skrip",
+      items: [
+        { label: "x²", latex: "x^{2}", title: "Pangkat" },
+        { label: "v₀", latex: "v_{0}", title: "Subskrip" },
+        { label: "xₐᵇ", latex: "x_{a}^{b}", title: "Subskrip & Pangkat" },
+        { label: "eˣ", latex: "e^{x}", title: "Eksponen" },
+        { label: "10⁻³", latex: "10^{-3}", title: "Notasi Ilmiah" },
+      ],
+    },
+    {
+      id: "radikal",
+      label: "√x Radikal",
+      items: [
+        { label: "√x", latex: "\\sqrt{x}", title: "Akar Kuadrat" },
+        { label: "ⁿ√x", latex: "\\sqrt[n]{x}", title: "Akar Pangkat n" },
+        { label: "√(2gh)", latex: "\\sqrt{2gh}", title: "Akar Rumus" },
+      ],
+    },
+    {
+      id: "integral",
+      label: "∫ Integral",
+      items: [
+        { label: "∫ f(x) dx", latex: "\\int f(x)\\,dx", title: "Integral Tak Tentu" },
+        { label: "∫ₐᵇ", latex: "\\int_{a}^{b} f(x)\\,dx", title: "Integral Tentu" },
+        { label: "∬", latex: "\\iint_{S}", title: "Integral Lipat Dua" },
+        { label: "∮", latex: "\\oint", title: "Integral Tertutup" },
+      ],
+    },
+    {
+      id: "operator_besar",
+      label: "Σ Besar",
+      items: [
+        { label: "Σ", latex: "\\sum_{i=1}^{n}", title: "Sigma (Penjumlahan)" },
+        { label: "ΣF", latex: "\\sum F", title: "Resultan Gaya" },
+        { label: "∏", latex: "\\prod_{i=1}^{n}", title: "Produk" },
+      ],
+    },
+    {
+      id: "kurung",
+      label: "{( )} Kurung",
+      items: [
+        { label: "( )", latex: "\\left( x \\right)", title: "Kurung Biasa" },
+        { label: "[ ]", latex: "\\left[ x \\right]", title: "Kurung Siku" },
+        { label: "{ }", latex: "\\left\\{ x \\right\\}", title: "Kurung Kurawal" },
+        { label: "|x|", latex: "\\left| x \\right|", title: "Nilai Mutlak" },
+      ],
+    },
+    {
+      id: "fungsi",
+      label: "sin θ Fungsi",
+      items: [
+        { label: "sin θ", latex: "\\sin \\theta", title: "Sinus" },
+        { label: "cos θ", latex: "\\cos \\theta", title: "Cosinus" },
+        { label: "tan θ", latex: "\\tan \\theta", title: "Tangen" },
+        { label: "sin 30°", latex: "\\sin 30^{\\circ}", title: "Sinus Derajat" },
+      ],
+    },
+    {
+      id: "aksen",
+      label: "ä Aksen",
+      items: [
+        { label: "v⃗", latex: "\\vec{v}", title: "Vektor" },
+        { label: "x̄", latex: "\\bar{x}", title: "Rata-rata" },
+        { label: "î", latex: "\\hat{i}", title: "Vektor Satuan" },
+        { label: "ẋ", latex: "\\dot{x}", title: "Turunan Waktu 1" },
+        { label: "ẍ", latex: "\\ddot{x}", title: "Turunan Waktu 2" },
+      ],
+    },
+    {
+      id: "limit_log",
+      label: "lim / log",
+      items: [
+        { label: "lim", latex: "\\lim_{x \\to \\infty}", title: "Limit" },
+        { label: "log", latex: "\\log_{10} x", title: "Logaritma" },
+        { label: "ln", latex: "\\ln x", title: "Logaritma Natural" },
+      ],
+    },
+    {
+      id: "operator",
+      label: "± Operator",
+      items: [
+        { label: "±", latex: "\\pm ", title: "Plus Minus" },
+        { label: "·", latex: "\\cdot ", title: "Titik Kali" },
+        { label: "×", latex: "\\times ", title: "Kali" },
+        { label: "÷", latex: "\\div ", title: "Bagi" },
+        { label: "≈", latex: "\\approx ", title: "Kira-kira" },
+        { label: "≠", latex: "\\neq ", title: "Tidak Sama" },
+        { label: "≤", latex: "\\le ", title: "Kurang dari Sama Dengan" },
+        { label: "≥", latex: "\\ge ", title: "Lebih dari Sama Dengan" },
+        { label: "→", latex: "\\to ", title: "Panah" },
+      ],
+    },
+    {
+      id: "matriks",
+      label: "[ ] Matriks",
+      items: [
+        { label: "[2×2]", latex: "\\begin{bmatrix} a & b \\\\ c & d \\end{bmatrix}", title: "Matriks Siku 2x2" },
+        { label: "(2×2)", latex: "\\begin{pmatrix} a & b \\\\ c & d \\end{pmatrix}", title: "Matriks Kurung 2x2" },
+        { label: "Vektor 3D", latex: "\\begin{pmatrix} x \\\\ y \\\\ z \\end{pmatrix}", title: "Vektor Kolom" },
+      ],
+    },
+    {
+      id: "simbol",
+      label: "Ω Simbol",
+      items: [
+        { label: "Δ", latex: "\\Delta ", title: "Delta" },
+        { label: "π", latex: "\\pi ", title: "Pi" },
+        { label: "θ", latex: "\\theta ", title: "Theta" },
+        { label: "λ", latex: "\\lambda ", title: "Lambda" },
+        { label: "μ", latex: "\\mu ", title: "Mu" },
+        { label: "ρ", latex: "\\rho ", title: "Rho" },
+        { label: "ω", latex: "\\omega ", title: "Omega Kecil" },
+        { label: "Ω", latex: "\\Omega ", title: "Ohm" },
+        { label: "α", latex: "\\alpha ", title: "Alpha" },
+        { label: "β", latex: "\\beta ", title: "Beta" },
+        { label: "γ", latex: "\\gamma ", title: "Gamma" },
+        { label: "°", latex: "^{\\circ}", title: "Derajat" },
+        { label: "∞", latex: "\\infty ", title: "Tak Hingga" },
+      ],
+    },
   ];
 
   const el = document.createElement("div");
@@ -669,19 +1074,20 @@ function openMateriFormulaModal(editIndex = null, initialLatex = "") {
   el.className = "qe-modal-backdrop";
   el.onclick = (e) => { if (e.target === el) closeMateriFormulaModal(); };
   el.innerHTML = `
-    <div class="qe-modal-box" style="max-width:540px">
+    <div class="qe-modal-box" style="width:min(94vw,820px);max-width:820px">
       <div class="qe-modal-header" style="margin-bottom:10px">
-        <h3 class="qe-modal-title">${editIndex !== null ? "Edit Rumus Fisika" : "Sisipkan Rumus Fisika"}</h3>
+        <h3 class="qe-modal-title">${esc(title)}</h3>
         <button type="button" class="qe-modal-close" onclick="closeMateriFormulaModal()" title="Tutup">✕</button>
       </div>
 
-      <div style="font-size:12px;font-weight:700;color:var(--text-muted);margin-bottom:6px">Struktur &amp; Simbol Cepat (klik untuk sisipkan):</div>
-      <div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px">
-        ${snippets.map((s) => `<button type="button" class="btn sm ghost" data-latex="${esc(s.latex)}" title="${esc(s.title)}" style="padding:5px 10px;font-size:13px">${esc(s.label)}</button>`).join("")}
+      <div style="font-size:12px;font-weight:700;color:var(--text-muted);margin-bottom:6px">Struktur &amp; Simbol</div>
+      <div id="mat_fx_cats" style="display:flex;flex-wrap:wrap;gap:5px;margin-bottom:8px">
+        ${categories.map((c, idx) => `<button type="button" class="btn sm ghost" data-cat="${esc(c.id)}" style="padding:4px 9px;font-size:12px;${idx === 0 ? "background:var(--primary-soft);color:var(--primary);border-color:var(--primary)" : ""}">${esc(c.label)}</button>`).join("")}
       </div>
+      <div id="mat_fx_subtray" style="display:flex;flex-wrap:wrap;gap:6px;padding:8px 10px;background:var(--bg);border:1px solid var(--border);border-radius:10px;margin-bottom:12px"></div>
 
-      <label style="margin-top:0">Kode LaTeX</label>
-      <textarea id="mat_fx_input" rows="2" placeholder="Contoh: \\frac{1}{2}, \\sqrt{gd}, \\pi, \\sin 30^\\circ" style="font-family:ui-monospace,Consolas,monospace;font-size:13.5px">${esc(initialLatex)}</textarea>
+      <label style="margin-top:0">Rumus</label>
+      <textarea id="mat_fx_input" rows="2" placeholder="Tulis rumus di sini..." style="font-family:ui-monospace,Consolas,monospace;font-size:13.5px">${esc(initialLatex)}</textarea>
 
       <div style="margin-top:12px;padding:14px;border-radius:10px;background:var(--bg);border:1px solid var(--border);min-height:54px;display:flex;align-items:center;justify-content:center;overflow-x:auto">
         <div id="mat_fx_preview" style="font-size:18px;color:var(--text)"></div>
@@ -689,7 +1095,7 @@ function openMateriFormulaModal(editIndex = null, initialLatex = "") {
 
       <div class="row" style="margin-top:16px;justify-content:flex-end;gap:8px">
         <button type="button" class="btn ghost" onclick="closeMateriFormulaModal()">Batal</button>
-        <button type="button" class="btn" id="mat_fx_save">${editIndex !== null ? "Simpan Rumus" : "Sisipkan Rumus"}</button>
+        <button type="button" class="btn" id="mat_fx_save">${esc(submitLabel)}</button>
       </div>
     </div>
   `;
@@ -699,7 +1105,7 @@ function openMateriFormulaModal(editIndex = null, initialLatex = "") {
   const preview = document.getElementById("mat_fx_preview");
 
   const renderPreview = () => {
-    const val = (input.value || "").trim();
+    const val = wordMathToLatex(input.value || "");
     if (!val) {
       preview.innerHTML = `<span style="font-size:13px;color:var(--text-muted)">Pratinjau rumus akan tampil di sini...</span>`;
       return;
@@ -715,30 +1121,61 @@ function openMateriFormulaModal(editIndex = null, initialLatex = "") {
     }
   };
 
-  el.querySelectorAll("button[data-latex]").forEach((btn) => {
-    btn.onclick = () => {
-      const code = btn.getAttribute("data-latex") || "";
-      const start = input.selectionStart ?? input.value.length;
-      const end = input.selectionEnd ?? input.value.length;
-      input.value = input.value.slice(0, start) + code + input.value.slice(end);
-      input.focus();
-      input.setSelectionRange(start + code.length, start + code.length);
-      renderPreview();
-    };
+  const subtray = document.getElementById("mat_fx_subtray");
+  const catsWrap = document.getElementById("mat_fx_cats");
+
+  const renderCategory = (catId) => {
+    const cat = categories.find((c) => c.id === catId) || categories[0];
+    if (!cat || !subtray) return;
+    catsWrap?.querySelectorAll("button[data-cat]").forEach((b) => {
+      const active = b.getAttribute("data-cat") === cat.id;
+      b.style.background = active ? "var(--primary-soft)" : "";
+      b.style.color = active ? "var(--primary)" : "";
+      b.style.borderColor = active ? "var(--primary)" : "";
+    });
+    subtray.innerHTML = cat.items
+      .map((s) => `<button type="button" class="btn sm ghost" data-latex="${esc(s.latex)}" title="${esc(s.title)}" style="padding:4px 10px;font-size:13px;background:var(--surface)">${esc(s.label)}</button>`)
+      .join("");
+  };
+
+  catsWrap?.addEventListener("click", (e) => {
+    const btn = e.target.closest("button[data-cat]");
+    if (btn) renderCategory(btn.getAttribute("data-cat"));
   });
 
+  subtray?.addEventListener("click", (e) => {
+    const btn = e.target.closest("button[data-latex]");
+    if (!btn) return;
+    const code = btn.getAttribute("data-latex") || "";
+    const start = input.selectionStart ?? input.value.length;
+    const end = input.selectionEnd ?? input.value.length;
+    input.value = input.value.slice(0, start) + code + input.value.slice(end);
+    input.focus();
+    input.setSelectionRange(start + code.length, start + code.length);
+    renderPreview();
+  });
+
+  renderCategory(categories[0].id);
+
+  const saveFormula = () => {
+    const val = wordMathToLatex(input.value || "");
+    if (!val) return toast("Rumus belum diisi");
+    if (typeof onSave === "function") onSave(val);
+    closeMateriFormulaModal();
+  };
+
   input.oninput = renderPreview;
+  input.onkeydown = (e) => {
+    if (e.key === "Enter" && !e.shiftKey) {
+      e.preventDefault();
+      saveFormula();
+    } else if (e.key === "Escape") {
+      e.preventDefault();
+      closeMateriFormulaModal();
+    }
+  };
   renderPreview();
   setTimeout(() => input.focus(), 30);
 
-  document.getElementById("mat_fx_save").onclick = () => {
-    const val = (input.value || "").trim();
-    if (!val) return toast("Rumus belum diisi");
-    if (editIndex !== null) {
-      quillMateri.deleteText(editIndex, 1, "user");
-    }
-    quillMateri.insertEmbed(insertAt, "formula", val, "user");
-    quillMateri.setSelection(insertAt + 1, 0, "user");
-    closeMateriFormulaModal();
-  };
+  document.getElementById("mat_fx_save").onclick = saveFormula;
 }

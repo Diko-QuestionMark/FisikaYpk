@@ -1446,17 +1446,17 @@ function step() {
                     revWrap.innerHTML = q.soal.map((item, idx) => {
                         const ansIdx = run.ans[idx];
                         const isOk = ansIdx === item.a;
-                        const pickedText = ansIdx !== undefined && item.o[ansIdx] !== undefined ? esc(item.o[ansIdx]) : '<i>Tidak dijawab</i>';
-                        const keyText = esc(item.o[item.a] || '');
+                        const pickedText = ansIdx !== undefined && item.o[ansIdx] !== undefined ? renderMathText(item.o[ansIdx]) : '<i>Tidak dijawab</i>';
+                        const keyText = renderMathText(item.o[item.a] || '');
                         return `<div class="qbox" style="padding:18px 22px;margin-bottom:12px">
                             <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px">
                                 <span style="font-size:12.5px;font-weight:700;color:var(--text-muted)">Soal ${idx + 1}</span>
                                 <span style="font-size:12px;font-weight:700;padding:2px 9px;border-radius:999px;background:${isOk ? '#dcfce7' : '#fee2e2'};color:${isOk ? '#15803d' : '#b91c1c'}">${isOk ? '✓ Benar' : '✕ Kurang tepat'}</span>
                             </div>
-                            <div style="font-size:15px;font-weight:600;line-height:1.55;margin-bottom:10px">${esc(item.q)}</div>
+                            <div style="font-size:15px;font-weight:600;line-height:1.55;margin-bottom:10px">${renderMathText(item.q)}</div>
                             <div style="font-size:13.5px;color:var(--text-muted);margin-bottom:4px">Jawabanmu: <b style="color:${isOk ? '#15803d' : '#b91c1c'}">${pickedText}</b></div>
                             ${!isOk ? `<div style="font-size:13.5px;color:var(--text-muted);margin-bottom:4px">Kunci: <b style="color:#15803d">${keyText}</b></div>` : ''}
-                            ${item.e ? `<div class="exp ${isOk ? 'ok' : 'bad'}" style="margin-top:8px">${esc(item.e)}</div>` : ''}
+                            ${item.e ? `<div class="exp ${isOk ? 'ok' : 'bad'}" style="margin-top:8px">${renderMathText(item.e)}</div>` : ''}
                         </div>`;
                     }).join('');
                 }
@@ -1534,9 +1534,9 @@ function step() {
                     </div>
                 </div>`}
                 ${isExam ? '' : `<div class="q-segs">${segs}</div>`}
-                <div class="quiz-question">${esc(s.q)}</div>
+                <div class="quiz-question">${renderMathText(s.q)}</div>
                 <div class="quiz-opts">
-                    ${s.o.map((o, k) => `<button class="opt${isExam && curPicked === k ? ' picked' : ''}" data-k="${k}"><span class="opt-text">${esc(o)}</span><span class="opt-mark">${isExam && curPicked === k ? '●' : ''}</span></button>`).join('')}
+                    ${s.o.map((o, k) => `<button class="opt${isExam && curPicked === k ? ' picked' : ''}" data-k="${k}"><span class="opt-text">${renderMathText(o)}</span><span class="opt-mark">${isExam && curPicked === k ? '●' : ''}</span></button>`).join('')}
                 </div>
                 ${examNavHtml}
             </div>
@@ -1622,7 +1622,7 @@ function step() {
                 ? (run.streak >= 3 ? `🔥 Streak ${run.streak}x! Benar!` : 'Benar!')
                 : 'Kurang tepat.';
             const expHtml = s.e
-                ? `<div class="exp ${isOk ? 'ok' : 'bad'}"><b>${praise}</b> ${esc(s.e)}</div>`
+                ? `<div class="exp ${isOk ? 'ok' : 'bad'}"><b>${praise}</b> ${renderMathText(s.e)}</div>`
                 : `<div class="exp ${isOk ? 'ok' : 'bad'}"><b>${praise}</b></div>`;
             const nxLabel = i + 1 < q.soal.length ? 'Soal berikutnya →' : 'Lihat hasil →';
             document.getElementById('fb').innerHTML = `${expHtml}<div class="quiz-fb-actions"><button class="btn" id="nx">${nxLabel}</button></div>`;

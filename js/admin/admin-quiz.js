@@ -282,7 +282,7 @@ function pQuiz() {
     <div class="qe-main">
       <!-- Judul, Topik & Deskripsi Card -->
       <div class="qe-card qe-card-header">
-        <div class="form-grid-2" style="margin-bottom:14px">
+        <div class="form-grid-2" style="margin-bottom:12px">
           <div>
             <label style="margin-top:0">Judul ${itemNoun}</label>
             <input id="j" value="${esc(Q.judul)}" placeholder="Judul ${itemNoun}">
@@ -306,22 +306,38 @@ function pQuiz() {
             </div>
           </div>
         </div>
-        <label>Deskripsi</label>
-        <textarea id="desc" rows="3" placeholder="Deskripsi ${itemNoun}" style="min-height:80px">${esc(Q.deskripsi)}</textarea>
 
-        <div style="margin-top:14px">
-          <label style="margin-top:0">Gambar Sampul <span style="font-weight:500;color:var(--text-muted);font-size:12px">(opsional)</span></label>
-          <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
-            <div id="quiz_sampul_chip" style="display:${String(Q.gambar || "").startsWith("data:") ? "inline-flex" : "none"};align-items:center;gap:8px;flex:1;min-width:180px;height:44px;box-sizing:border-box;padding:0 12px;background:var(--bg);border:1px solid var(--border);border-radius:10px;font-size:13px;font-weight:600;color:var(--text)">
-              <img id="quiz_sampul_chip_img" src="${String(Q.gambar || "").startsWith("data:") ? esc(Q.gambar) : ""}" alt="" style="width:28px;height:28px;border-radius:6px;object-fit:cover">
-              <span>✓ Sampul terpasang</span>
+        <div style="border:1px solid var(--border);border-radius:12px;background:var(--bg);overflow:hidden">
+          <button type="button" id="quiz_meta_toggle" onclick="toggleQuizMeta()" style="width:100%;display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 12px;background:transparent;border:0;cursor:pointer;text-align:left;font:inherit">
+            <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;min-width:0">
+              <span style="font-size:12.5px;font-weight:700;color:var(--text-muted);margin-right:2px">Detail:</span>
+              <span id="quiz_meta_chips" style="display:inline-flex;align-items:center;gap:6px;flex-wrap:wrap">
+                <span style="display:inline-flex;align-items:center;padding:3px 9px;border-radius:999px;background:var(--surface);border:1px solid var(--border);font-size:12px;font-weight:600;color:var(--text)">${String(Q.deskripsi || "").trim() ? "Ada deskripsi" : "Tanpa deskripsi"}</span>
+                ${Q.gambar ? `<span style="display:inline-flex;align-items:center;padding:3px 9px;border-radius:999px;background:var(--surface);border:1px solid var(--border);font-size:12px;font-weight:600;color:var(--text)">Sampul ✓</span>` : ""}
+              </span>
             </div>
-            <input id="quiz_gambar_sampul" value="${esc(Q.gambar || "")}" placeholder="Path (aset/...) atau URL gambar sampul..." style="flex:1;min-width:180px;height:44px;box-sizing:border-box;display:${String(Q.gambar || "").startsWith("data:") ? "none" : "block"}" oninput="refreshQuizSampulUI()">
-            <label class="btn sm ghost" style="margin:0;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:6px;height:44px;box-sizing:border-box;padding:0 14px">
-              📁 Unggah
-              <input type="file" id="quiz_file_sampul" accept="image/*" hidden onchange="handleQuizGambarUpload(this)">
-            </label>
-            <button type="button" id="quiz_btn_hapus_sampul" class="btn sm ghost" onclick="hapusQuizGambarSampul()" title="Hapus gambar sampul" style="color:var(--danger);height:44px;box-sizing:border-box;padding:0 14px;align-items:center;justify-content:center;display:${Q.gambar ? "inline-flex" : "none"}">Hapus</button>
+            <span id="quiz_meta_caret" style="font-size:12px;font-weight:700;color:var(--primary);white-space:nowrap">Atur ▾</span>
+          </button>
+
+          <div id="quiz_meta_body" style="display:none;padding:12px;border-top:1px solid var(--border);background:var(--surface)">
+            <label style="margin-top:0">Deskripsi</label>
+            <textarea id="desc" rows="3" placeholder="Deskripsi ${itemNoun}" style="min-height:80px" oninput="refreshQuizMetaSummary()">${esc(Q.deskripsi)}</textarea>
+
+            <div style="margin-top:12px">
+              <label style="margin-top:0">Gambar Sampul <span style="font-weight:500;color:var(--text-muted);font-size:12px">(opsional)</span></label>
+              <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+                <div id="quiz_sampul_chip" style="display:${String(Q.gambar || "").startsWith("data:") ? "inline-flex" : "none"};align-items:center;gap:8px;flex:1;min-width:180px;height:44px;box-sizing:border-box;padding:0 12px;background:var(--bg);border:1px solid var(--border);border-radius:10px;font-size:13px;font-weight:600;color:var(--text)">
+                  <img id="quiz_sampul_chip_img" src="${String(Q.gambar || "").startsWith("data:") ? esc(Q.gambar) : ""}" alt="" style="width:28px;height:28px;border-radius:6px;object-fit:cover">
+                  <span>✓ Sampul terpasang</span>
+                </div>
+                <input id="quiz_gambar_sampul" value="${esc(Q.gambar || "")}" placeholder="Path (aset/...) atau URL gambar sampul..." style="flex:1;min-width:180px;height:44px;box-sizing:border-box;display:${String(Q.gambar || "").startsWith("data:") ? "none" : "block"}" oninput="refreshQuizSampulUI()">
+                <label class="btn sm ghost" style="margin:0;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:6px;height:44px;box-sizing:border-box;padding:0 14px">
+                  📁 Unggah
+                  <input type="file" id="quiz_file_sampul" accept="image/*" hidden onchange="handleQuizGambarUpload(this)">
+                </label>
+                <button type="button" id="quiz_btn_hapus_sampul" class="btn sm ghost" onclick="hapusQuizGambarSampul()" title="Hapus gambar sampul" style="color:var(--danger);height:44px;box-sizing:border-box;padding:0 14px;align-items:center;justify-content:center;display:${Q.gambar ? "inline-flex" : "none"}">Hapus</button>
+              </div>
+            </div>
           </div>
         </div>
       </div>
@@ -495,9 +511,10 @@ function renderSoalCard(s, n) {
       (optVal, k) => `
     <div class="qe-opt-row ${s.a === k ? "active-key" : ""}">
       <input type="radio" name="kunci_${n}" class="quiz-radio" ${s.a === k ? "checked" : ""} onchange="setKunciJawaban(${n}, ${k})">
-      <input type="text" data-n="${n}" data-f="o${k}" value="${esc(optVal)}" placeholder="Pilihan ${String.fromCharCode(65 + k)}">
+      <input type="text" data-n="${n}" data-f="o${k}" value="${esc(optVal)}" placeholder="Pilihan ${String.fromCharCode(65 + k)}" oninput="refreshQuizFieldMathPreview(this)">
       <button type="button" class="qe-btn-del-opt" onclick="hapusOpsi(${n}, ${k})" title="Hapus opsi">×</button>
-    </div>`,
+    </div>
+    <div class="qe-math-preview" style="display:${hasMathExpr(optVal) ? "block" : "none"};margin:-4px 0 6px 28px;padding:6px 10px;border-radius:8px;background:var(--bg);border:1px solid var(--border);font-size:13.5px">${hasMathExpr(optVal) ? renderMathText(optVal) : ""}</div>`,
     )
     .join("");
 
@@ -505,12 +522,17 @@ function renderSoalCard(s, n) {
     <div class="qe-card qe-soal-card" id="soal-${n}">
       <div class="qe-soal-header">
         <span class="qe-soal-title">Pertanyaan ${n + 1}</span>
-        <button type="button" class="qe-btn-del-soal" onclick="hapusSoal(${n})" title="Hapus soal ini">
-          ${ICON_TRASH}
-        </button>
+        <div style="display:flex;align-items:center;gap:4px">
+          <button type="button" class="btn sm ghost" onclick="triggerQuizFormulaAction(${n})" title="Sisipkan Rumus (Alt+= atau Ctrl+M)" style="height:30px;padding:0 9px;font-size:12.5px;font-weight:700;font-style:italic">fx</button>
+          <button type="button" class="btn sm ghost" onmouseenter="hoverQuizSymBtn(this,${n})" onmouseleave="leaveQuizSymBtn()" onclick="clickQuizSymBtn(this,${n})" title="Sisipkan Simbol Fisika" style="height:30px;padding:0 9px;font-size:14px;font-weight:700">Ω</button>
+          <button type="button" class="qe-btn-del-soal" onclick="hapusSoal(${n})" title="Hapus soal ini">
+            ${ICON_TRASH}
+          </button>
+        </div>
       </div>
 
-      <textarea data-n="${n}" data-f="q" rows="3" placeholder="Tuliskan pertanyaan soal..." style="min-height:80px">${esc(s.q)}</textarea>
+      <textarea data-n="${n}" data-f="q" rows="3" placeholder="Tuliskan pertanyaan soal..." style="min-height:80px" oninput="refreshQuizFieldMathPreview(this)">${esc(s.q)}</textarea>
+      <div class="qe-math-preview" style="display:${hasMathExpr(s.q) ? "block" : "none"};margin-top:6px;padding:8px 12px;border-radius:8px;background:var(--bg);border:1px solid var(--border);font-size:14.5px;line-height:1.5">${hasMathExpr(s.q) ? renderMathText(s.q) : ""}</div>
 
       <div class="qe-opt-list">
         ${opsiRows}
@@ -519,10 +541,110 @@ function renderSoalCard(s, n) {
 
       ${tab === "ujian" ? "" : `<div style="margin-top:12px">
         <label>Pembahasan</label>
-        <input data-n="${n}" data-f="e" value="${esc(s.e || "")}" placeholder="Opsional">
+        <input data-n="${n}" data-f="e" value="${esc(s.e || "")}" placeholder="Opsional" oninput="refreshQuizFieldMathPreview(this)">
+        <div class="qe-math-preview" style="display:${hasMathExpr(s.e) ? "block" : "none"};margin-top:6px;padding:6px 10px;border-radius:8px;background:var(--bg);border:1px solid var(--border);font-size:13.5px">${hasMathExpr(s.e) ? renderMathText(s.e) : ""}</div>
       </div>`}
     </div>
   `;
+}
+
+let _activeQuizInput = null;
+let _quizSymHoverTimer = null;
+
+document.addEventListener("focusin", (e) => {
+  const t = e.target;
+  if (t && t.closest && t.closest(".qe-soal-card") && (t.matches("textarea[data-f]") || t.matches("input[data-f]"))) {
+    _activeQuizInput = t;
+  }
+});
+
+document.addEventListener("keydown", (e) => {
+  if (!((e.altKey && e.key === "=") || ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "m"))) return;
+  const t = document.activeElement;
+  if (!t || !t.closest || !t.closest(".qe-soal-card") || !(t.matches("textarea[data-f]") || t.matches("input[data-f]"))) return;
+  e.preventDefault();
+  const n = Number(t.getAttribute("data-n"));
+  if (!Number.isNaN(n)) {
+    _activeQuizInput = t;
+    triggerQuizFormulaAction(n);
+  }
+});
+
+function getQuizTargetInput(n) {
+  const card = document.getElementById("soal-" + n);
+  if (_activeQuizInput && document.body.contains(_activeQuizInput) && card && card.contains(_activeQuizInput)) {
+    return _activeQuizInput;
+  }
+  return card ? card.querySelector('textarea[data-f="q"]') : null;
+}
+
+function insertIntoQuizInput(inp, text) {
+  if (!inp) return;
+  const start = inp.selectionStart ?? inp.value.length;
+  const end = inp.selectionEnd ?? inp.value.length;
+  inp.value = inp.value.slice(0, start) + text + inp.value.slice(end);
+  inp.focus();
+  inp.setSelectionRange(start + text.length, start + text.length);
+  refreshQuizFieldMathPreview(inp);
+}
+
+function refreshQuizFieldMathPreview(inp) {
+  if (!inp) return;
+  const f = inp.getAttribute("data-f") || "";
+  const prev = f.startsWith("o")
+    ? inp.closest(".qe-opt-row")?.nextElementSibling
+    : inp.nextElementSibling;
+  if (!prev || !prev.classList.contains("qe-math-preview")) return;
+  const val = inp.value || "";
+  if (hasMathExpr(val)) {
+    prev.style.display = "block";
+    prev.innerHTML = renderMathText(val);
+  } else {
+    prev.style.display = "none";
+    prev.innerHTML = "";
+  }
+}
+
+function triggerQuizFormulaAction(n) {
+  const inp = getQuizTargetInput(n);
+  if (!inp || typeof openFormulaPickerModal !== "function") return;
+  const start = inp.selectionStart ?? 0;
+  const end = inp.selectionEnd ?? 0;
+  if (end > start) {
+    const selected = inp.value.slice(start, end).trim();
+    if (selected) {
+      const latex = typeof wordMathToLatex === "function" ? wordMathToLatex(selected) : selected;
+      insertIntoQuizInput(inp, `$${latex}$`);
+      return;
+    }
+  }
+  openFormulaPickerModal({
+    title: "Sisipkan Rumus ke Soal",
+    onSave: (latex) => insertIntoQuizInput(inp, `$${latex}$`),
+  });
+}
+
+function leaveQuizSymBtn() {
+  clearTimeout(_quizSymHoverTimer);
+  _quizSymHoverTimer = setTimeout(() => {
+    if (typeof closeMateriSymbolPopover === "function") closeMateriSymbolPopover();
+  }, 180);
+}
+
+function hoverQuizSymBtn(btn, n) {
+  clearTimeout(_quizSymHoverTimer);
+  if (typeof openSymbolPickerPopover !== "function") return;
+  const inp = getQuizTargetInput(n);
+  openSymbolPickerPopover(btn, (sym) => insertIntoQuizInput(inp, sym), leaveQuizSymBtn);
+}
+
+function clickQuizSymBtn(btn, n) {
+  const existing = document.getElementById("mat_sym_popover");
+  if (existing) {
+    if (typeof closeMateriSymbolPopover === "function") closeMateriSymbolPopover();
+  } else {
+    hoverQuizSymBtn(btn, n);
+  }
 }
 
 function tambahSoalBaru() {
@@ -749,7 +871,7 @@ function buildQuizPreviewBody() {
           else if (st.picked === k) cls += " bad";
         }
         return `<button type="button" class="${cls}" ${isAnswered ? "disabled" : ""} onclick="pilihOpsiPratinjau(${k})">
-          <b>${String.fromCharCode(65 + k)}.</b> ${esc(opt.text || "(Opsi kosong)")}
+          <b>${String.fromCharCode(65 + k)}.</b> ${opt.text ? renderMathText(opt.text) : "(Opsi kosong)"}
         </button>`;
       })
       .join("");
@@ -760,7 +882,7 @@ function buildQuizPreviewBody() {
         <span>Benar: ${st.benar}</span>
       </div>
       <div class="bar"><i style="width:${pct}%"></i></div>
-      <div style="font-size:16px;font-weight:700;line-height:1.5;margin-bottom:14px;white-space:pre-line">${esc(cur.q || "(Pertanyaan masih kosong)")}</div>
+      <div style="font-size:16px;font-weight:700;line-height:1.5;margin-bottom:14px;white-space:pre-line">${cur.q ? renderMathText(cur.q) : "(Pertanyaan masih kosong)"}</div>
       <div>${optsHtml}</div>
       ${
         isAnswered && !cur.hasKey
@@ -769,7 +891,7 @@ function buildQuizPreviewBody() {
       }
       ${
         isAnswered && cur.e
-          ? `<div class="exp"><b>Pembahasan:</b> ${esc(cur.e)}</div>`
+          ? `<div class="exp"><b>Pembahasan:</b> ${renderMathText(cur.e)}</div>`
           : ""
       }
       <div class="row" style="justify-content:space-between;margin-top:20px">
@@ -957,6 +1079,28 @@ function refreshQuizSampulUI() {
   inp.style.display = isData ? "none" : "block";
   if (btnDel) btnDel.style.display = val ? "inline-flex" : "none";
   if (Q) Q.gambar = val;
+  refreshQuizMetaSummary();
+}
+
+function toggleQuizMeta() {
+  const body = document.getElementById("quiz_meta_body");
+  const caret = document.getElementById("quiz_meta_caret");
+  if (!body) return;
+  const isHidden = body.style.display === "none";
+  body.style.display = isHidden ? "block" : "none";
+  if (caret) caret.textContent = isHidden ? "Tutup ▴" : "Atur ▾";
+}
+
+function refreshQuizMetaSummary() {
+  const el = document.getElementById("quiz_meta_chips");
+  if (!el) return;
+  const hasDesc = Boolean((document.getElementById("desc")?.value || "").trim());
+  const hasSampul = Boolean((document.getElementById("quiz_gambar_sampul")?.value || "").trim());
+  const chips = [hasDesc ? "Ada deskripsi" : "Tanpa deskripsi"];
+  if (hasSampul) chips.push("Sampul ✓");
+  el.innerHTML = chips
+    .map((c) => `<span style="display:inline-flex;align-items:center;padding:3px 9px;border-radius:999px;background:var(--surface);border:1px solid var(--border);font-size:12px;font-weight:600;color:var(--text)">${esc(c)}</span>`)
+    .join("");
 }
 
 function hapusQuizGambarSampul() {
