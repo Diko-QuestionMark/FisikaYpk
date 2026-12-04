@@ -1256,7 +1256,7 @@ let nilaiLoading = false;
 let nilaiLoaded = false;
 let curNilaiQuizId = null;
 let filterNilaiKelas = "Semua";
-let filterNilaiJenis = "quiz"; // "quiz" | "ujian" | "all"
+let filterNilaiJenis = "all"; // "all" | "quiz" | "ujian"
 let nilaiViewMode = "best"; // "best" | "all"
 let nilaiSort = "recent";   // "recent" | "score" | "name"
 let nilaiSearch = "";
@@ -1472,9 +1472,9 @@ function pNilai() {
             <input type="text" class="crud-search-input" placeholder="${searchPh}" oninput="onCrudSearch(this.value)" />
           </div>
           <select onchange="filterNilaiJenis=this.value;draw()" style="width:auto;padding:10px 14px;border-radius:12px;font-size:13.5px;font-weight:600;background:#fff;border:1.5px solid #e2e8f0;cursor:pointer">
+            <option value="all" ${filterNilaiJenis === "all" ? "selected" : ""}>Semua Jenis</option>
             <option value="quiz" ${filterNilaiJenis === "quiz" ? "selected" : ""}>Quiz</option>
             <option value="ujian" ${filterNilaiJenis === "ujian" ? "selected" : ""}>Ujian</option>
-            <option value="all" ${filterNilaiJenis === "all" ? "selected" : ""}>Semua Jenis</option>
           </select>
         </div>
         <button type="button" class="btn ghost" style="padding:10px 14px;font-size:13.5px;border-radius:12px" onclick="loadNilai(true)">${nilaiLoading ? "Memuat..." : "↻ Muat Ulang"}</button>

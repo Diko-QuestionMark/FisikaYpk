@@ -34,7 +34,126 @@ let D = Store.get(),
   tab = "materi",
   edit = null,
   sidebarMini = localStorage.getItem("fisika_sidebar_mini") === "1",
-  isDirty = false;
+  isDirty = false,
+  _restoringAdminHistory = false,
+  _replaceNextAdminHash = false,
+  _lastAdminHash = "",
+  _adminHistoryBound = false;
+
+const VALID_ADMIN_TABS = new Set(["materi", "quiz", "ujian", "tugas", "nilai", "absen", "siswa", "site", "data"]);
+
+function getAdminRouteHash() {
+  const params = new URLSearchParams();
+  if (tab === "materi" || tab === "quiz" || tab === "ujian") {
+    if (edit) params.set("edit", edit);
+  } else if (tab === "absen") {
+    if (typeof curAbsenKls !== "undefined" && curAbsenKls) params.set("kls", curAbsenKls);
+    if (typeof curPertemuanNo !== "undefined" && curPertemuanNo) params.set("p", String(curPertemuanNo));
+    if (edit) params.set("edit", edit);
+  } else if (tab === "nilai") {
+    if (typeof curNilaiQuizId !== "undefined" && curNilaiQuizId) params.set("quiz", curNilaiQuizId);
+  } else if (tab === "tugas") {
+    if (typeof curTugasKls !== "undefined" && curTugasKls) params.set("kls", curTugasKls);
+    if (typeof curTugasId !== "undefined" && curTugasId) {
+      params.set("id", curTugasId);
+      if (typeof tugasViewMode !== "undefined" && tugasViewMode && tugasViewMode !== "submissions") {
+        params.set("mode", tugasViewMode);
+      }
+    }
+  } else if (tab === "siswa") {
+    if (typeof curMasterKls !== "undefined" && curMasterKls) params.set("kls", curMasterKls);
+  } else if (tab === "site") {
+    if (typeof curSiteView !== "undefined" && curSiteView) params.set("view", curSiteView);
+  }
+  const q = params.toString();
+  return `#${tab}${q ? "/" + q : ""}`;
+}
+
+function resetAdminTransientState() {
+  edit = null;
+  if (typeof quillMateri !== "undefined") quillMateri = null;
+  if (typeof Q !== "undefined") Q = null;
+  if (typeof A !== "undefined") A = null;
+  if (typeof curMasterKls !== "undefined") curMasterKls = null;
+  if (typeof editMaster !== "undefined") editMaster = false;
+  if (typeof curAbsenKls !== "undefined") curAbsenKls = null;
+  if (typeof curPertemuanNo !== "undefined") curPertemuanNo = null;
+  if (typeof previewQuizState !== "undefined") previewQuizState = null;
+  if (typeof showQuizSettings !== "undefined") showQuizSettings = false;
+  if (typeof shareQuizId !== "undefined") shareQuizId = null;
+  if (typeof curNilaiQuizId !== "undefined") curNilaiQuizId = null;
+  if (typeof curTugasKls !== "undefined") curTugasKls = null;
+  if (typeof curTugasId !== "undefined") curTugasId = null;
+  if (typeof tugasViewMode !== "undefined") tugasViewMode = "submissions";
+  if (typeof curSiteView !== "undefined") curSiteView = null;
+  if (typeof draftTopikList !== "undefined") draftTopikList = null;
+  if (typeof closeMateriFormulaModal === "function") closeMateriFormulaModal();
+  if (typeof closeMateriSymbolPopover === "function") closeMateriSymbolPopover();
+  if (typeof closeMateriMediaPopover === "function") closeMateriMediaPopover();
+}
+
+function applyAdminHash(hashStr) {
+  const raw = String(hashStr || "").replace(/^#/, "");
+  const slashIdx = raw.indexOf("/");
+  const nextTabRaw = (slashIdx >= 0 ? raw.slice(0, slashIdx) : raw).trim();
+  const queryStr = slashIdx >= 0 ? raw.slice(slashIdx + 1) : "";
+  const nextTab = VALID_ADMIN_TABS.has(nextTabRaw) ? nextTabRaw : "materi";
+  const params = new URLSearchParams(queryStr);
+
+  resetAdminTransientState();
+  tab = nextTab;
+
+  if (tab === "materi" || tab === "quiz" || tab === "ujian") {
+    edit = params.get("edit") || null;
+  } else if (tab === "absen") {
+    if (typeof curAbsenKls !== "undefined") curAbsenKls = params.get("kls") || null;
+    if (typeof curPertemuanNo !== "undefined") {
+      const p = parseInt(params.get("p") || "", 10);
+      curPertemuanNo = !isNaN(p) && p > 0 ? p : null;
+    }
+    edit = params.get("edit") || null;
+  } else if (tab === "nilai") {
+    if (typeof curNilaiQuizId !== "undefined") curNilaiQuizId = params.get("quiz") || null;
+  } else if (tab === "tugas") {
+    if (typeof curTugasKls !== "undefined") curTugasKls = params.get("kls") || null;
+    if (typeof curTugasId !== "undefined") curTugasId = params.get("id") || null;
+    if (typeof tugasViewMode !== "undefined") tugasViewMode = params.get("mode") === "edit" ? "edit" : "submissions";
+  } else if (tab === "siswa") {
+    if (typeof curMasterKls !== "undefined") curMasterKls = params.get("kls") || null;
+  } else if (tab === "site") {
+    if (typeof curSiteView !== "undefined") curSiteView = params.get("view") || null;
+    if (typeof draftTopikList !== "undefined" && curSiteView === "topik" && typeof TOPIK_LIST !== "undefined") {
+      draftTopikList = TOPIK_LIST.map((x) => ({ ...x }));
+    }
+  }
+}
+
+function setupAdminHistory() {
+  if (_adminHistoryBound) return;
+  _adminHistoryBound = true;
+  window.addEventListener("popstate", () => {
+    if (!isAuth()) return;
+    const incomingHash = location.hash || "#materi";
+    if (incomingHash === _lastAdminHash) return;
+    if (isDirty && !confirmLeaveUnsaved()) {
+      history.pushState(null, "", _lastAdminHash || getAdminRouteHash());
+      return;
+    }
+    isDirty = false;
+    _restoringAdminHistory = true;
+    try {
+      applyAdminHash(incomingHash);
+      if (tab === "nilai" && typeof loadNilai === "function" && typeof nilaiLoaded !== "undefined" && nilaiLoaded) {
+        setTimeout(() => loadNilai(true), 0);
+      }
+      _lastAdminHash = getAdminRouteHash();
+      draw();
+      closeSidebar();
+    } finally {
+      _restoringAdminHistory = false;
+    }
+  });
+}
 
 const $ = (s) => document.querySelector(s);
 
@@ -275,6 +394,11 @@ function toggleSidebarMini() {
 function renderAdmin() {
   setupUnsavedGuard();
   setupSidebarOutsideClose();
+  setupAdminHistory();
+  if (location.hash) {
+    applyAdminHash(location.hash);
+  }
+  _replaceNextAdminHash = true;
   $("#root").innerHTML = `
     <div class="admin-layout${sidebarMini ? " is-sidebar-mini" : ""}">
       <div id="sidebar_backdrop" onclick="closeSidebar()" style="display:none;position:fixed;inset:0;background:rgba(15,23,42,0.45);z-index:99"></div>
@@ -328,6 +452,19 @@ function draw() {
     site: pSite,
     data: pData,
   }[tab]();
+  if (!_restoringAdminHistory) {
+    const nextHash = getAdminRouteHash();
+    if (location.hash !== nextHash) {
+      if (_replaceNextAdminHash) {
+        history.replaceState(null, "", nextHash);
+      } else {
+        history.pushState(null, "", nextHash);
+      }
+    }
+    _replaceNextAdminHash = false;
+    _lastAdminHash = nextHash;
+  }
+
   if (typeof afterDraw === "function") afterDraw();
 }
 
