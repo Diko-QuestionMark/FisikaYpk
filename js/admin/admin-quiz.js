@@ -99,11 +99,18 @@ function pQuiz() {
   const topikVar = isUjianTab ? "filterTopikUjian" : "filterTopikQuiz";
   const kelasVar = isUjianTab ? "filterKelasUjian" : "filterKelasQuiz";
 
+  if (curNilaiQuizId) {
+    return renderNilaiQuizDetail(curNilaiQuizId, itemLabel);
+  }
+
   if (!edit) {
     Q = null;
     showQuizSettings = false;
     previewQuizState = null;
     activeSoalIdx = 0;
+    if (!nilaiLoaded && !nilaiLoading) {
+      setTimeout(() => loadNilai(false), 0);
+    }
     const allList = [...(D.quiz || [])].reverse().filter((x) => (isUjianTab ? !!x.examMode : !x.examMode));
     const list = allList.filter(
       (x) =>
@@ -125,10 +132,15 @@ function pQuiz() {
           : iconVis.svg;
         const isPub = x.published !== false;
         const tipeText = x.tipe === "native" ? `${x.soal.length} soal` : extVis.label;
+        const nilaiSubRows = x.tipe === "native" && nilaiLoaded ? (nilaiRows || []).filter((r) => r.quiz_id === x.id) : [];
+        const uniqueStudents = nilaiSubRows.length
+          ? new Set(nilaiSubRows.map((r) => `${String(r.kelas || "").toLowerCase()}::${String(r.nama || "").toLowerCase()}`)).size
+          : 0;
         const metaParts = [
           esc(topikLabel),
           normalizeKelasLevel(x.kelas) !== "semua" ? esc(formatKelasLevelLabel(x.kelas)) : "",
           esc(tipeText),
+          uniqueStudents > 0 ? `${uniqueStudents} siswa` : "",
           !isUjianTab && x.linkOnly ? "Via Link" : "",
         ].filter(Boolean).join(" · ");
         return `
@@ -143,9 +155,11 @@ function pQuiz() {
             </div>
           </div>
           <div class="crud-actions" onclick="event.stopPropagation()">
+            ${x.tipe === "native" ? `<button type="button" class="btn sm ghost" onclick="openNilaiQuiz('${x.id}')" title="Lihat nilai siswa">📊 Nilai</button>` : ""}
             <div class="crud-menu-wrap">
               <button type="button" class="crud-menu-btn" onclick="toggleCrudMenu(this,event)" title="Aksi" aria-label="Menu aksi">${ICON_MORE}</button>
               <div class="crud-menu-pop">
+                ${x.tipe === "native" ? `<button type="button" class="crud-menu-item" onclick="closeCrudMenus();openNilaiQuiz('${x.id}')">📊 Lihat Nilai</button>` : ""}
                 <button type="button" class="crud-menu-item" onclick="closeCrudMenus();toggleQuizPublish('${x.id}')">${isUjianTab ? (isPub ? "🔒 Tutup Akses" : "🔓 Buka Akses") : (isPub ? "🙈 Sembunyikan" : "👁️ Tampilkan")}</button>
                 ${x.tipe === "native" ? `<button type="button" class="crud-menu-item" onclick="closeCrudMenus();toggleQuizExamType('${x.id}')">${isUjianTab ? "🔄 Jadikan Quiz" : "🔄 Jadikan Ujian"}</button>` : ""}
                 <button type="button" class="crud-menu-item" onclick="closeCrudMenus();shareQuizFromList('${x.id}')">🔗 Bagikan</button>
@@ -374,6 +388,7 @@ function pQuiz() {
           <button type="button" class="qe-btn-save" style="width:100%;text-align:center" onclick="sQ()">Simpan ${itemNoun}</button>
           <button type="button" class="qe-btn-outline" style="width:100%;text-align:center" onclick="sync();showQuizSettings=true;draw()">Setelan ${itemNoun}</button>
           <button type="button" class="qe-btn-outline" style="width:100%;text-align:center" onclick="pratinjauKuis()">Pratinjau</button>
+          ${Q.id && Q.tipe === "native" ? `<button type="button" class="qe-btn-outline" style="width:100%;text-align:center" onclick="openNilaiQuiz('${Q.id}')">📊 Lihat Nilai</button>` : ""}
           ${Q.id && Q.tipe === "native" ? `<button type="button" class="qe-btn-outline" style="width:100%;text-align:center" onclick="bukaModalBagikanKuis('${Q.id}')">Bagikan</button>` : ""}
           <button type="button" class="btn ghost" style="width:100%;text-align:center" onclick="batalEditKuis()">Batal</button>
         </div>
@@ -1280,11 +1295,28 @@ function fmtWaktuNilai(ts) {
 }
 
 function openNilaiQuiz(qid) {
+  if (typeof isEditingForm === "function" && isEditingForm() && typeof confirmLeaveUnsaved === "function" && !confirmLeaveUnsaved()) {
+    return;
+  }
+  if (typeof isDirty !== "undefined") isDirty = false;
+  edit = null;
+  Q = null;
+  showQuizSettings = false;
+  previewQuizState = null;
+  shareQuizId = null;
+
+  const targetQuiz = (D.quiz || []).find((x) => x.id === qid);
+  if (targetQuiz) {
+    tab = targetQuiz.examMode ? "ujian" : "quiz";
+  }
   curNilaiQuizId = qid;
   filterNilaiKelas = "Semua";
   nilaiSearch = "";
   nilaiFocusStudent = null;
   nilaiViewMode = "best";
+  if (!nilaiLoaded && !nilaiLoading) {
+    setTimeout(() => loadNilai(false), 0);
+  }
   draw();
 }
 
@@ -1335,13 +1367,13 @@ async function loadNilai(force = false) {
   if (nilaiLoading) return;
   if (nilaiLoaded && !force) return;
   nilaiLoading = true;
-  if (tab === "nilai") draw();
+  if ((tab === "quiz" || tab === "ujian") && curNilaiQuizId && !edit) draw();
   try {
     nilaiRows = typeof NilaiDB !== "undefined" ? await NilaiDB.list() : [];
     nilaiLoaded = true;
   } finally {
     nilaiLoading = false;
-    if (tab === "nilai") draw();
+    if ((tab === "quiz" || tab === "ujian") && !edit) draw();
   }
 }
 
@@ -1392,6 +1424,10 @@ function getProcessedNilai() {
 }
 
 function pNilai() {
+  return pQuiz();
+}
+
+function renderNilaiQuizDetail(qid, parentLabel) {
   if (!nilaiLoaded && !nilaiLoading) {
     setTimeout(() => loadNilai(false), 0);
   }
@@ -1409,91 +1445,14 @@ function pNilai() {
     }
   });
 
-  /* LEVEL 1: Pilih Kuis */
-  if (!curNilaiQuizId) {
-    const filteredMeta = [...quizMeta.values()].filter((q) => {
-      if (filterNilaiJenis === "quiz") return !q.examMode;
-      if (filterNilaiJenis === "ujian") return !!q.examMode;
-      return true;
-    });
-    const quizCards = filteredMeta
-      .map((q) => {
-        const rows = (nilaiRows || []).filter((r) => r.quiz_id === q.id);
-        const uniqueStudents = new Set(
-          rows.map((r) => `${String(r.kelas || "").toLowerCase()}::${String(r.nama || "").toLowerCase()}`),
-        ).size;
-        const vis = typeof getTopikVisual === "function"
-          ? getTopikVisual(q.topik)
-          : { bg: "var(--primary-soft)", color: "var(--primary)", svg: "🏆" };
-        const safeId = esc(q.id).replace(/'/g, "\\'");
-        const linkedMateri = (D.materi || []).find((m) => m.quizId === q.id && m.gambar && String(m.gambar).trim());
-        const coverSrc = (q.gambar && String(q.gambar).trim()) || (linkedMateri && String(linkedMateri.gambar).trim()) || "";
-        const thumbHtml = coverSrc
-          ? `<img src="${esc(coverSrc)}" alt="" style="width:100%;height:100%;object-fit:cover;display:block">`
-          : vis.svg;
-
-        return `
-          <div class="crud-card has-thumb" style="cursor:pointer" onclick="openNilaiQuiz('${safeId}')">
-            <div class="crud-thumb" style="background:${vis.bg};color:${vis.color}">${thumbHtml}</div>
-            <div class="crud-card-main">
-              <div class="crud-card-left">
-                <h3 class="crud-card-title">${esc(q.judul)}</h3>
-                <div class="crud-card-sub" style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:4px;font-size:12.5px;color:var(--text-muted)">
-                  ${filterNilaiJenis === "all" ? `<span style="padding:1px 7px;border-radius:999px;font-size:11px;font-weight:700;background:${q.examMode ? "#eff6ff" : "#f1f5f9"};color:${q.examMode ? "#1d4ed8" : "#475569"};border:1px solid ${q.examMode ? "#bfdbfe" : "#e2e8f0"}">${q.examMode ? "Ujian" : "Quiz"}</span>` : ""}
-                  <span style="font-weight:600">${esc(q.topik)}</span>
-                  <span>· ${rows.length ? `${uniqueStudents} siswa · ${rows.length} percobaan` : "Belum ada nilai masuk"}</span>
-                </div>
-              </div>
-              <div class="crud-actions" onclick="event.stopPropagation()">
-                <button type="button" class="btn sm ghost" onclick="event.stopPropagation();openNilaiQuiz('${safeId}')">Lihat Nilai →</button>
-              </div>
-            </div>
-          </div>`;
-      })
-      .join("");
-
-    const searchPh = filterNilaiJenis === "ujian"
-      ? "Cari judul ujian..."
-      : filterNilaiJenis === "all"
-        ? "Cari judul kuis atau ujian..."
-        : "Cari judul kuis...";
-    const emptyMsg = filterNilaiJenis === "ujian"
-      ? "Belum ada ujian. Buat ujian terlebih dahulu di menu <b>Ujian</b>."
-      : filterNilaiJenis === "all"
-        ? "Belum ada kuis atau ujian."
-        : "Belum ada kuis. Buat kuis terlebih dahulu di menu <b>Quiz</b>.";
-
-    return `
-      ${renderBreadcrumb([{ label: "Nilai" }])}
-      <div class="crud-header">
-        <div style="display:flex;align-items:center;gap:12px;flex:1;flex-wrap:wrap">
-          <div class="crud-search-wrap">
-            ${ICON_SEARCH}
-            <input type="text" class="crud-search-input" placeholder="${searchPh}" oninput="onCrudSearch(this.value)" />
-          </div>
-          <select onchange="filterNilaiJenis=this.value;draw()" style="width:auto;padding:10px 14px;border-radius:12px;font-size:13.5px;font-weight:600;background:#fff;border:1.5px solid #e2e8f0;cursor:pointer">
-            <option value="all" ${filterNilaiJenis === "all" ? "selected" : ""}>Semua Jenis</option>
-            <option value="quiz" ${filterNilaiJenis === "quiz" ? "selected" : ""}>Quiz</option>
-            <option value="ujian" ${filterNilaiJenis === "ujian" ? "selected" : ""}>Ujian</option>
-          </select>
-        </div>
-        <button type="button" class="btn ghost" style="padding:10px 14px;font-size:13.5px;border-radius:12px" onclick="loadNilai(true)">${nilaiLoading ? "Memuat..." : "↻ Muat Ulang"}</button>
-      </div>
-      <div class="crud-card-list">
-        ${
-          nilaiLoading && !nilaiLoaded
-            ? `<div class="crud-empty">Memuat data nilai dari database...</div>`
-            : quizCards || `<div class="crud-empty">${emptyMsg}</div>`
-        }
-      </div>
-    `;
-  }
-
-  /* LEVEL 2: Tabel Nilai per Kuis */
-  const curQuiz = quizMeta.get(curNilaiQuizId) || { id: curNilaiQuizId, judul: "Kuis" };
+  /* Tabel Nilai per Kuis / Ujian */
+  const curQuiz = quizMeta.get(qid) || { id: qid, judul: "Kuis" };
+  const canEditQuiz = (D.quiz || []).some((q) => q.id === qid && q.tipe === "native");
+  const safeCurQid = esc(qid).replace(/'/g, "\\'");
+  const rootLabel = parentLabel || (curQuiz.examMode ? "Ujian" : "Quiz");
   const kelasSet = new Set(typeof getKelasList === "function" ? getKelasList() : []);
   (nilaiRows || [])
-    .filter((r) => r.quiz_id === curNilaiQuizId)
+    .filter((r) => r.quiz_id === qid)
     .forEach((r) => { if (r.kelas) kelasSet.add(r.kelas); });
 
   const processed = getProcessedNilai();
@@ -1548,13 +1507,13 @@ function pNilai() {
     ${renderBreadcrumb(
       nilaiFocusStudent
         ? [
-            { label: "Nilai", onClick: "curNilaiQuizId=null;filterNilaiKelas='Semua';nilaiSearch='';nilaiFocusStudent=null;nilaiViewMode='best';draw()" },
+            { label: rootLabel, onClick: "curNilaiQuizId=null;filterNilaiKelas='Semua';nilaiSearch='';nilaiFocusStudent=null;nilaiViewMode='best';draw()" },
             { label: curQuiz.judul, onClick: "tutupPercobaanSiswa()" },
             { label: `Percobaan: ${nilaiFocusStudent}` },
           ]
         : [
-            { label: "Nilai", onClick: "curNilaiQuizId=null;filterNilaiKelas='Semua';nilaiSearch='';nilaiFocusStudent=null;draw()" },
-            { label: curQuiz.judul },
+            { label: rootLabel, onClick: "curNilaiQuizId=null;filterNilaiKelas='Semua';nilaiSearch='';nilaiFocusStudent=null;draw()" },
+            { label: `${curQuiz.judul} (Nilai)` },
           ],
     )}
     ${
@@ -1586,6 +1545,7 @@ function pNilai() {
         </select>
       </div>
       <div class="row" style="gap:8px">
+        ${canEditQuiz ? `<button type="button" class="btn sm ghost" style="padding:9px 14px;font-size:13.5px;border-radius:10px" onclick="curNilaiQuizId=null;edit='${safeCurQid}';draw()">✏️ Edit Soal</button>` : ""}
         <button type="button" class="btn ghost" style="padding:9px 14px;font-size:13.5px;border-radius:10px" onclick="loadNilai(true)">${nilaiLoading ? "Memuat..." : "↻ Muat Ulang"}</button>
         <button type="button" class="crud-btn-add" style="padding:9px 16px;font-size:13.5px" onclick="expExcelNilai()">📥 Unduh Excel</button>
       </div>

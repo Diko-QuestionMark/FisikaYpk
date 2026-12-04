@@ -40,18 +40,19 @@ let D = Store.get(),
   _lastAdminHash = "",
   _adminHistoryBound = false;
 
-const VALID_ADMIN_TABS = new Set(["materi", "quiz", "ujian", "tugas", "nilai", "absen", "siswa", "site", "data"]);
+const VALID_ADMIN_TABS = new Set(["materi", "quiz", "ujian", "tugas", "absen", "siswa", "site", "data"]);
 
 function getAdminRouteHash() {
   const params = new URLSearchParams();
-  if (tab === "materi" || tab === "quiz" || tab === "ujian") {
+  if (tab === "materi") {
     if (edit) params.set("edit", edit);
+  } else if (tab === "quiz" || tab === "ujian") {
+    if (typeof curNilaiQuizId !== "undefined" && curNilaiQuizId) params.set("nilai", curNilaiQuizId);
+    else if (edit) params.set("edit", edit);
   } else if (tab === "absen") {
     if (typeof curAbsenKls !== "undefined" && curAbsenKls) params.set("kls", curAbsenKls);
     if (typeof curPertemuanNo !== "undefined" && curPertemuanNo) params.set("p", String(curPertemuanNo));
     if (edit) params.set("edit", edit);
-  } else if (tab === "nilai") {
-    if (typeof curNilaiQuizId !== "undefined" && curNilaiQuizId) params.set("quiz", curNilaiQuizId);
   } else if (tab === "tugas") {
     if (typeof curTugasKls !== "undefined" && curTugasKls) params.set("kls", curTugasKls);
     if (typeof curTugasId !== "undefined" && curTugasId) {
@@ -97,14 +98,30 @@ function applyAdminHash(hashStr) {
   const slashIdx = raw.indexOf("/");
   const nextTabRaw = (slashIdx >= 0 ? raw.slice(0, slashIdx) : raw).trim();
   const queryStr = slashIdx >= 0 ? raw.slice(slashIdx + 1) : "";
-  const nextTab = VALID_ADMIN_TABS.has(nextTabRaw) ? nextTabRaw : "materi";
   const params = new URLSearchParams(queryStr);
 
   resetAdminTransientState();
-  tab = nextTab;
 
-  if (tab === "materi" || tab === "quiz" || tab === "ujian") {
+  // Kompatibilitas link lama #nilai -> arahkan ke Quiz / Ujian
+  if (nextTabRaw === "nilai") {
+    const qid = params.get("quiz") || null;
+    const qObj = qid && typeof D !== "undefined" ? (D.quiz || []).find((x) => x.id === qid) : null;
+    tab = qObj && qObj.examMode ? "ujian" : "quiz";
+    if (typeof curNilaiQuizId !== "undefined") curNilaiQuizId = qid;
+    return;
+  }
+
+  tab = VALID_ADMIN_TABS.has(nextTabRaw) ? nextTabRaw : "materi";
+
+  if (tab === "materi") {
     edit = params.get("edit") || null;
+  } else if (tab === "quiz" || tab === "ujian") {
+    const nilaiId = params.get("nilai");
+    if (nilaiId && typeof curNilaiQuizId !== "undefined") {
+      curNilaiQuizId = nilaiId;
+    } else {
+      edit = params.get("edit") || null;
+    }
   } else if (tab === "absen") {
     if (typeof curAbsenKls !== "undefined") curAbsenKls = params.get("kls") || null;
     if (typeof curPertemuanNo !== "undefined") {
@@ -112,8 +129,6 @@ function applyAdminHash(hashStr) {
       curPertemuanNo = !isNaN(p) && p > 0 ? p : null;
     }
     edit = params.get("edit") || null;
-  } else if (tab === "nilai") {
-    if (typeof curNilaiQuizId !== "undefined") curNilaiQuizId = params.get("quiz") || null;
   } else if (tab === "tugas") {
     if (typeof curTugasKls !== "undefined") curTugasKls = params.get("kls") || null;
     if (typeof curTugasId !== "undefined") curTugasId = params.get("id") || null;
@@ -143,7 +158,7 @@ function setupAdminHistory() {
     _restoringAdminHistory = true;
     try {
       applyAdminHash(incomingHash);
-      if (tab === "nilai" && typeof loadNilai === "function" && typeof nilaiLoaded !== "undefined" && nilaiLoaded) {
+      if ((tab === "quiz" || tab === "ujian") && typeof loadNilai === "function" && typeof nilaiLoaded !== "undefined" && nilaiLoaded && typeof curNilaiQuizId !== "undefined" && curNilaiQuizId) {
         setTimeout(() => loadNilai(true), 0);
       }
       _lastAdminHash = getAdminRouteHash();
@@ -179,7 +194,6 @@ const TABS = [
   ["quiz", navSvg('<rect x="3" y="3" width="18" height="18" rx="4"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/>'), "Quiz"],
   ["ujian", navSvg('<path d="M22 10v6M2 10l10-5 10 5-10 5z"/><path d="M6 12v5c3 3 9 3 12 0v-5"/>'), "Ujian"],
   ["tugas", navSvg('<polyline points="22 12 16 12 14 15 10 15 8 12 2 12"/><path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/>'), "Tugas"],
-  ["nilai", navSvg('<path d="M18 20V10"/><path d="M12 20V4"/><path d="M6 20v-6"/>'), "Nilai"],
   ["absen", navSvg('<rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/><path d="m9 16 2 2 4-4"/>'), "Absensi"],
   ["siswa", navSvg('<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>'), "Data Siswa"],
   ["site", navSvg('<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/>'), "Pengaturan"],
@@ -202,7 +216,13 @@ function confirmLeaveUnsaved() {
 }
 
 function switchTab(nextTab) {
-  if (nextTab === tab && !edit && !(typeof curMasterKls !== "undefined" && curMasterKls) && !(typeof curSiteView !== "undefined" && curSiteView)) {
+  if (
+    nextTab === tab &&
+    !edit &&
+    !(typeof curNilaiQuizId !== "undefined" && curNilaiQuizId) &&
+    !(typeof curMasterKls !== "undefined" && curMasterKls) &&
+    !(typeof curSiteView !== "undefined" && curSiteView)
+  ) {
     closeSidebar();
     return;
   }
@@ -223,9 +243,6 @@ function switchTab(nextTab) {
   if (typeof curTugasKls !== "undefined") curTugasKls = null;
   if (typeof curTugasId !== "undefined") curTugasId = null;
   if (typeof curSiteView !== "undefined") curSiteView = null;
-  if (nextTab === "nilai" && typeof loadNilai === "function" && typeof nilaiLoaded !== "undefined" && nilaiLoaded) {
-    setTimeout(() => loadNilai(true), 0);
-  }
 
   draw();
   closeSidebar();
@@ -446,7 +463,6 @@ function draw() {
     quiz: pQuiz,
     ujian: pUjian,
     tugas: pTugas,
-    nilai: pNilai,
     absen: pAbsen,
     siswa: pSiswa,
     site: pSite,
