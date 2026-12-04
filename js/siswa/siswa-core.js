@@ -476,9 +476,6 @@ function materi(id) {
 
     a.innerHTML = `
         <div class="content-wrapper">
-            <div class="read-topbar">
-                <a class="back" href="javascript:void(0)" onclick="goBack()">← Kembali</a>
-            </div>
             <article class="read">
                 <div class="read-header">
                     <h1>${esc(m.judul)}</h1>
@@ -1236,9 +1233,6 @@ function quizIntro(q) {
 
     a.innerHTML = `
         <div class="content-wrapper">
-            ${q.examMode ? '' : `<div class="read-topbar">
-                <a class="back" href="javascript:void(0)" onclick="goBack()">← Kembali</a>
-            </div>`}
             <div class="qbox qbox-intro">
                 ${introBgHtml}
                 <div class="quiz-intro-content">

@@ -885,10 +885,6 @@ h2 {
 
 
 
-  justify-content: center;
-
-
-
   gap: 6px;
 
 
@@ -897,11 +893,7 @@ h2 {
 
 
 
-  background: var(--primary-soft);
-
-
-
-  color: var(--primary-hover);
+  color: var(--primary);
 
 
 
@@ -913,15 +905,7 @@ h2 {
 
 
 
-  padding: 7px 14px;
-
-
-
-  border-radius: 9px;
-
-
-
-  transition: background-color 0.15s ease, color 0.15s ease;
+  transition: color 0.15s ease;
 
 
 
@@ -937,11 +921,7 @@ h2 {
 
 
 
-  background: var(--primary);
-
-
-
-  color: #fff;
+  color: var(--primary-hover);
 
 
 

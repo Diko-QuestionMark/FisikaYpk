@@ -155,7 +155,6 @@ function pQuiz() {
             </div>
           </div>
           <div class="crud-actions" onclick="event.stopPropagation()">
-            ${x.tipe === "native" ? `<button type="button" class="btn sm ghost" onclick="openNilaiQuiz('${x.id}')" title="Lihat nilai siswa">📊 Nilai</button>` : ""}
             <div class="crud-menu-wrap">
               <button type="button" class="crud-menu-btn" onclick="toggleCrudMenu(this,event)" title="Aksi" aria-label="Menu aksi">${ICON_MORE}</button>
               <div class="crud-menu-pop">
@@ -388,7 +387,7 @@ function pQuiz() {
           <button type="button" class="qe-btn-save" style="width:100%;text-align:center" onclick="sQ()">Simpan ${itemNoun}</button>
           <button type="button" class="qe-btn-outline" style="width:100%;text-align:center" onclick="sync();showQuizSettings=true;draw()">Setelan ${itemNoun}</button>
           <button type="button" class="qe-btn-outline" style="width:100%;text-align:center" onclick="pratinjauKuis()">Pratinjau</button>
-          ${Q.id && Q.tipe === "native" ? `<button type="button" class="qe-btn-outline" style="width:100%;text-align:center" onclick="openNilaiQuiz('${Q.id}')">📊 Lihat Nilai</button>` : ""}
+          ${Q.id && Q.tipe === "native" ? `<button type="button" class="qe-btn-outline" style="width:100%;text-align:center" onclick="openNilaiQuiz('${Q.id}')">Lihat Nilai</button>` : ""}
           ${Q.id && Q.tipe === "native" ? `<button type="button" class="qe-btn-outline" style="width:100%;text-align:center" onclick="bukaModalBagikanKuis('${Q.id}')">Bagikan</button>` : ""}
           <button type="button" class="btn ghost" style="width:100%;text-align:center" onclick="batalEditKuis()">Batal</button>
         </div>
@@ -1524,9 +1523,33 @@ function renderNilaiQuizDetail(qid, parentLabel) {
           </div>`
         : ""
     }
-    <div class="crud-header" style="margin-bottom:16px">
-      <div style="display:flex;align-items:center;gap:8px;flex:1;flex-wrap:wrap">
-        <div class="crud-search-wrap" style="min-width:200px;max-width:300px">
+    <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:14px;flex-wrap:wrap;margin-bottom:16px">
+      <div style="min-width:0;flex:1">
+        <h2 style="margin:0 0 4px;font-size:20px;line-height:1.3;color:var(--text)">${esc(curQuiz.judul)}</h2>
+        <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;font-size:13px;color:var(--text-muted)">
+          ${
+            totalCount
+              ? `<span>${nilaiViewMode === "best" ? "Jumlah Siswa" : "Total Percobaan"}: <b style="color:var(--text)">${totalCount}</b></span>
+                 <span>·</span>
+                 <span>Rata-rata: <b style="color:var(--primary)">${rataSkor}</b></span>
+                 <span>·</span>
+                 <span>Tertinggi: <b style="color:var(--success)">${maxSkor}</b></span>
+                 <span>·</span>
+                 <span>Terendah: <b style="color:var(--danger)">${minSkor}</b></span>`
+              : `<span>Belum ada nilai masuk</span>`
+          }
+        </div>
+      </div>
+      <div class="row" style="gap:8px;flex-shrink:0">
+        <button type="button" class="btn sm ghost" style="width:38px;height:38px;padding:0;display:inline-flex;align-items:center;justify-content:center;border-radius:10px" onclick="loadNilai(true)" title="Muat ulang data nilai">${nilaiLoading ? "⏳" : "↻"}</button>
+        ${canEditQuiz ? `<button type="button" class="btn sm ghost" style="height:38px;padding:0 14px;font-size:13.5px;border-radius:10px" onclick="curNilaiQuizId=null;edit='${safeCurQid}';draw()">✏️ Edit Soal</button>` : ""}
+        <button type="button" class="crud-btn-add" style="height:38px;padding:0 16px;font-size:13.5px;border-radius:10px" onclick="expExcelNilai()">📥 Unduh Excel</button>
+      </div>
+    </div>
+
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:12px">
+      <div style="display:flex;align-items:center;gap:8px;flex:1;flex-wrap:wrap;min-width:220px">
+        <div class="crud-search-wrap" style="min-width:200px;max-width:280px;flex:1">
           ${ICON_SEARCH}
           <input type="text" class="crud-search-input" value="${esc(nilaiSearch)}" placeholder="Cari nama siswa..." oninput="onNilaiTableSearch(this.value)" />
         </div>
@@ -1534,35 +1557,19 @@ function renderNilaiQuizDetail(qid, parentLabel) {
           <option value="Semua" ${filterNilaiKelas === "Semua" ? "selected" : ""}>Semua Kelas</option>
           ${[...kelasSet].map((k) => `<option value="${esc(k)}" ${filterNilaiKelas === k ? "selected" : ""}>${esc(/^kelas\b/i.test(k) ? k : "Kelas " + k)}</option>`).join("")}
         </select>
+      </div>
+      <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
         <select onchange="nilaiViewMode=this.value;draw()" style="${selStyle}">
-          <option value="best" ${nilaiViewMode === "best" ? "selected" : ""}>Nilai Tertinggi / Siswa</option>
+          <option value="best" ${nilaiViewMode === "best" ? "selected" : ""}>Nilai Tertinggi</option>
           <option value="all" ${nilaiViewMode === "all" ? "selected" : ""}>Semua Percobaan</option>
         </select>
         <select onchange="nilaiSort=this.value;draw()" style="${selStyle}">
-          <option value="recent" ${nilaiSort === "recent" ? "selected" : ""}>Urut: Terbaru</option>
-          <option value="score" ${nilaiSort === "score" ? "selected" : ""}>Urut: Skor Tertinggi</option>
-          <option value="name" ${nilaiSort === "name" ? "selected" : ""}>Urut: Nama A–Z</option>
+          <option value="recent" ${nilaiSort === "recent" ? "selected" : ""}>Terbaru</option>
+          <option value="score" ${nilaiSort === "score" ? "selected" : ""}>Skor Tertinggi</option>
+          <option value="name" ${nilaiSort === "name" ? "selected" : ""}>Nama A–Z</option>
         </select>
       </div>
-      <div class="row" style="gap:8px">
-        ${canEditQuiz ? `<button type="button" class="btn sm ghost" style="padding:9px 14px;font-size:13.5px;border-radius:10px" onclick="curNilaiQuizId=null;edit='${safeCurQid}';draw()">✏️ Edit Soal</button>` : ""}
-        <button type="button" class="btn ghost" style="padding:9px 14px;font-size:13.5px;border-radius:10px" onclick="loadNilai(true)">${nilaiLoading ? "Memuat..." : "↻ Muat Ulang"}</button>
-        <button type="button" class="crud-btn-add" style="padding:9px 16px;font-size:13.5px" onclick="expExcelNilai()">📥 Unduh Excel</button>
-      </div>
     </div>
-
-    ${
-      totalCount
-        ? `<div class="panel" style="padding:12px 18px;margin-bottom:16px">
-            <div class="row" style="gap:20px;font-size:13.5px;color:var(--text-muted)">
-              <span>${nilaiViewMode === "best" ? "Jumlah Siswa" : "Total Percobaan"}: <b style="color:var(--text)">${totalCount}</b></span>
-              <span>Rata-rata: <b style="color:var(--primary)">${rataSkor}</b></span>
-              <span>Tertinggi: <b style="color:var(--success)">${maxSkor}</b></span>
-              <span>Terendah: <b style="color:var(--danger)">${minSkor}</b></span>
-            </div>
-          </div>`
-        : ""
-    }
 
     ${
       totalCount
