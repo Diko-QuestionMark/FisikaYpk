@@ -302,7 +302,6 @@ function pQuiz() {
                     `<option value="${esc(k.id)}" ${normalizeKelasLevel(Q.kelas) === k.id ? "selected" : ""}>${esc(k.label)}</option>`,
                 ).join("")}
               </select>
-              <button type="button" class="qe-btn-settings" onclick="sync();showQuizSettings=true;draw()">Setelan ${itemNoun}</button>
             </div>
           </div>
         </div>
@@ -330,7 +329,7 @@ function pQuiz() {
                   <img id="quiz_sampul_chip_img" src="${String(Q.gambar || "").startsWith("data:") ? esc(Q.gambar) : ""}" alt="" style="width:28px;height:28px;border-radius:6px;object-fit:cover">
                   <span>✓ Sampul terpasang</span>
                 </div>
-                <input id="quiz_gambar_sampul" value="${esc(Q.gambar || "")}" placeholder="Path (aset/...) atau URL gambar sampul..." style="flex:1;min-width:180px;height:44px;box-sizing:border-box;display:${String(Q.gambar || "").startsWith("data:") ? "none" : "block"}" oninput="refreshQuizSampulUI()">
+                <input id="quiz_gambar_sampul" value="${esc(Q.gambar || "")}" placeholder="Tempel link gambar atau klik Unggah..." style="flex:1;min-width:180px;height:44px;box-sizing:border-box;display:${String(Q.gambar || "").startsWith("data:") ? "none" : "block"}" oninput="refreshQuizSampulUI()">
                 <label class="btn sm ghost" style="margin:0;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:6px;height:44px;box-sizing:border-box;padding:0 14px">
                   📁 Unggah
                   <input type="file" id="quiz_file_sampul" accept="image/*" hidden onchange="handleQuizGambarUpload(this)">
@@ -344,15 +343,6 @@ function pQuiz() {
 
       <!-- Soal Cards -->
       ${soalCards}
-
-      <!-- Action tambah soal di bawah kolom pertanyaan -->
-      ${
-        Q.tipe === "native"
-          ? `<div class="qe-main-actions">
-              <button type="button" class="qe-btn-outline" onclick="tambahSoalBaru()">+ Tambah soal</button>
-            </div>`
-          : ""
-      }
     </div>
 
     <!-- Sidebar Navigasi Soal & Aksi Kuis -->
@@ -361,8 +351,7 @@ function pQuiz() {
         ${
           Q.tipe === "native"
             ? `
-        <h4 class="qe-nav-title">Navigasi soal</h4>
-        <div class="qe-nav-count">${lengkapCount} dari ${totalSoal} soal lengkap</div>
+        <h4 class="qe-nav-title" style="margin-bottom:10px">Navigasi soal</h4>
         <div class="qe-nav-grid">
           ${navButtons || '<span style="color:#94a3b8;font-size:13px">Belum ada soal</span>'}
         </div>
@@ -383,6 +372,7 @@ function pQuiz() {
             </label>
           </div>
           <button type="button" class="qe-btn-save" style="width:100%;text-align:center" onclick="sQ()">Simpan ${itemNoun}</button>
+          <button type="button" class="qe-btn-outline" style="width:100%;text-align:center" onclick="sync();showQuizSettings=true;draw()">Setelan ${itemNoun}</button>
           <button type="button" class="qe-btn-outline" style="width:100%;text-align:center" onclick="pratinjauKuis()">Pratinjau</button>
           ${Q.id && Q.tipe === "native" ? `<button type="button" class="qe-btn-outline" style="width:100%;text-align:center" onclick="bukaModalBagikanKuis('${Q.id}')">Bagikan</button>` : ""}
           <button type="button" class="btn ghost" style="width:100%;text-align:center" onclick="batalEditKuis()">Batal</button>
@@ -550,11 +540,57 @@ function renderSoalCard(s, n) {
 
 let _activeQuizInput = null;
 let _quizSymHoverTimer = null;
+let _quizScrollRaf = null;
+
+function updateActiveSoalNav(idx) {
+  if (typeof idx !== "number" || idx < 0) return;
+  activeSoalIdx = idx;
+  const btns = document.querySelectorAll(".qe-nav-grid .qnav-btn");
+  if (!btns.length) return;
+  btns.forEach((b, i) => b.classList.toggle("active", i === idx));
+}
+
+document.addEventListener("scroll", () => {
+  if (!document.querySelector(".qe-nav-grid")) return;
+  if (_quizScrollRaf) return;
+  _quizScrollRaf = requestAnimationFrame(() => {
+    _quizScrollRaf = null;
+    const cards = document.querySelectorAll(".qe-soal-card");
+    if (!cards.length) return;
+    const anchorY = window.innerHeight * 0.35;
+    let bestIdx = 0;
+    let found = false;
+    cards.forEach((card, i) => {
+      const rect = card.getBoundingClientRect();
+      if (rect.top <= anchorY && rect.bottom > 60) {
+        bestIdx = i;
+        found = true;
+      }
+    });
+    if (!found) {
+      // Fallback: pilih kartu yang jaraknya paling dekat dengan anchorY
+      let minDist = Infinity;
+      cards.forEach((card, i) => {
+        const dist = Math.abs(card.getBoundingClientRect().top - anchorY);
+        if (dist < minDist) {
+          minDist = dist;
+          bestIdx = i;
+        }
+      });
+    }
+    if (bestIdx !== activeSoalIdx) updateActiveSoalNav(bestIdx);
+  });
+}, true);
 
 document.addEventListener("focusin", (e) => {
   const t = e.target;
-  if (t && t.closest && t.closest(".qe-soal-card") && (t.matches("textarea[data-f]") || t.matches("input[data-f]"))) {
-    _activeQuizInput = t;
+  const card = t && t.closest ? t.closest(".qe-soal-card") : null;
+  if (card) {
+    const m = (card.id || "").match(/^soal-(\d+)$/);
+    if (m) updateActiveSoalNav(Number(m[1]));
+    if (t.matches("textarea[data-f]") || t.matches("input[data-f]")) {
+      _activeQuizInput = t;
+    }
   }
 });
 

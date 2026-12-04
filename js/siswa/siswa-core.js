@@ -1658,6 +1658,7 @@ document.addEventListener('keydown', e => {
    BOOT
 ------------------------- */
 shell(null, [
+    ['Beranda',  '#home',     'home'],
     ['Materi',   '#materi',   'materi'],
     ['Quiz',     '#quiz',     'quiz'],
     ['Simulasi', '#simulasi', 'simulasi'],

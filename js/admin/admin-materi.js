@@ -119,18 +119,14 @@ function toggleMateriSettings() {
 function refreshMateriMetaSummary() {
   const el = document.getElementById("materi_meta_chips");
   if (!el) return;
-  const topikSel = document.getElementById("topik");
-  const kelasSel = document.getElementById("kelas_materi");
   const quizSel = document.getElementById("quiz_terkait");
   const sampulInp = document.getElementById("gambar_sampul");
 
-  const topikText = topikSel?.options[topikSel.selectedIndex]?.text || "Umum";
-  const kelasText = kelasSel?.options[kelasSel.selectedIndex]?.text || "Semua Kelas";
   const quizVal = (quizSel?.value || "").trim();
   const quizText = quizVal ? (quizSel?.options[quizSel.selectedIndex]?.text || "Ada Kuis") : "Tanpa Kuis";
   const hasSampul = Boolean((sampulInp?.value || "").trim());
 
-  const chips = [topikText, kelasText, quizText];
+  const chips = [quizText];
   if (hasSampul) chips.push("Sampul ✓");
 
   el.innerHTML = chips
@@ -286,18 +282,29 @@ function pMateri() {
             <h3 style="margin:0">${m.id ? "Ubah" : "Tambah"} Materi</h3>
           </div>
 
-          <div style="margin-bottom:12px">
-            <label style="margin-top:0">Judul Materi</label>
-            <input id="j" value="${esc(m.judul)}" placeholder="Contoh: Hakikat Fisika" oninput="updateLivePreview()">
+          <div class="form-grid-2" style="margin-bottom:12px">
+            <div>
+              <label style="margin-top:0">Judul Materi</label>
+              <input id="j" value="${esc(m.judul)}" placeholder="Contoh: Hakikat Fisika" oninput="updateLivePreview()">
+            </div>
+            <div>
+              <label style="margin-top:0">Topik &amp; Kelas</label>
+              <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+                <select id="topik" onchange="updateLivePreview()" style="flex:1;min-width:130px">
+                  ${TOPIK_LIST.map((t) => `<option value="${esc(t.id)}" ${curTopik === t.id ? "selected" : ""}>${esc(t.label)}</option>`).join("")}
+                </select>
+                <select id="kelas_materi" style="width:auto;min-width:125px">
+                  ${KELAS_LEVEL_LIST.map((k) => `<option value="${esc(k.id)}" ${curKelas === k.id ? "selected" : ""}>${esc(k.label)}</option>`).join("")}
+                </select>
+              </div>
+            </div>
           </div>
 
           <div style="margin-bottom:14px;border:1px solid var(--border);border-radius:12px;background:var(--bg);overflow:hidden">
             <button type="button" id="materi_meta_toggle" onclick="toggleMateriSettings()" style="width:100%;display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 12px;background:transparent;border:0;cursor:pointer;text-align:left;font:inherit">
               <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;min-width:0">
-                <span style="font-size:12.5px;font-weight:700;color:var(--text-muted);margin-right:2px">Pengaturan:</span>
+                <span style="font-size:12.5px;font-weight:700;color:var(--text-muted);margin-right:2px">Detail:</span>
                 <span id="materi_meta_chips" style="display:inline-flex;align-items:center;gap:6px;flex-wrap:wrap">
-                  <span style="display:inline-flex;align-items:center;padding:3px 9px;border-radius:999px;background:var(--surface);border:1px solid var(--border);font-size:12px;font-weight:600;color:var(--text)">${esc(TOPIK_MAP[curTopik] || "Umum")}</span>
-                  <span style="display:inline-flex;align-items:center;padding:3px 9px;border-radius:999px;background:var(--surface);border:1px solid var(--border);font-size:12px;font-weight:600;color:var(--text)">${esc((KELAS_LEVEL_LIST.find((k) => k.id === curKelas) || {}).label || "Semua Kelas")}</span>
                   <span style="display:inline-flex;align-items:center;padding:3px 9px;border-radius:999px;background:var(--surface);border:1px solid var(--border);font-size:12px;font-weight:600;color:var(--text)">${esc(m.quizId ? ((D.quiz || []).find((q) => q.id === m.quizId)?.judul || "Ada Kuis") : "Tanpa Kuis")}</span>
                   ${m.gambar ? `<span style="display:inline-flex;align-items:center;padding:3px 9px;border-radius:999px;background:var(--surface);border:1px solid var(--border);font-size:12px;font-weight:600;color:var(--text)">Sampul ✓</span>` : ""}
                 </span>
@@ -306,36 +313,22 @@ function pMateri() {
             </button>
 
             <div id="materi_meta_body" style="display:none;padding:12px;border-top:1px solid var(--border);background:var(--surface)">
-              <div style="display:grid;grid-template-columns:repeat(auto-fit, minmax(150px, 1fr));gap:10px;margin-bottom:12px">
-                <div>
-                  <label style="margin-top:0">Topik</label>
-                  <select id="topik" onchange="refreshMateriMetaSummary();updateLivePreview()">
-                    ${TOPIK_LIST.map((t) => `<option value="${esc(t.id)}" ${curTopik === t.id ? "selected" : ""}>${esc(t.label)}</option>`).join("")}
-                  </select>
-                </div>
-                <div>
-                  <label style="margin-top:0">Untuk Kelas</label>
-                  <select id="kelas_materi" onchange="refreshMateriMetaSummary()">
-                    ${KELAS_LEVEL_LIST.map((k) => `<option value="${esc(k.id)}" ${curKelas === k.id ? "selected" : ""}>${esc(k.label)}</option>`).join("")}
-                  </select>
-                </div>
-                <div>
-                  <label style="margin-top:0">Kuis Terkait</label>
-                  <select id="quiz_terkait" onchange="refreshMateriMetaSummary();updateLivePreview()">
-                    <option value="">Tidak ada</option>
-                    ${quizOpts}
-                  </select>
-                </div>
+              <div style="margin-bottom:12px">
+                <label style="margin-top:0">Kuis Terkait</label>
+                <select id="quiz_terkait" onchange="refreshMateriMetaSummary();updateLivePreview()">
+                  <option value="">Tidak ada</option>
+                  ${quizOpts}
+                </select>
               </div>
 
               <div>
-                <label style="margin-top:0">Gambar Sampul</label>
+                <label style="margin-top:0">Gambar Sampul <span style="font-weight:500;color:var(--text-muted);font-size:12px">(opsional)</span></label>
                 <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
                   <div id="sampul_chip" style="display:${String(m.gambar || "").startsWith("data:") ? "inline-flex" : "none"};align-items:center;gap:8px;flex:1;min-width:180px;height:44px;box-sizing:border-box;padding:0 12px;background:var(--bg);border:1px solid var(--border);border-radius:10px;font-size:13px;font-weight:600;color:var(--text)">
                     <img id="sampul_chip_img" src="${String(m.gambar || "").startsWith("data:") ? esc(m.gambar) : ""}" alt="" style="width:28px;height:28px;border-radius:6px;object-fit:cover">
                     <span>✓ Sampul terpasang</span>
                   </div>
-                  <input id="gambar_sampul" value="${esc(m.gambar || "")}" placeholder="Path (aset/...) atau URL gambar sampul..." style="flex:1;min-width:180px;height:44px;box-sizing:border-box;display:${String(m.gambar || "").startsWith("data:") ? "none" : "block"}" oninput="refreshSampulUI();updateLivePreview()">
+                  <input id="gambar_sampul" value="${esc(m.gambar || "")}" placeholder="Tempel link gambar atau klik Unggah..." style="flex:1;min-width:180px;height:44px;box-sizing:border-box;display:${String(m.gambar || "").startsWith("data:") ? "none" : "block"}" oninput="refreshSampulUI();updateLivePreview()">
                   <label class="btn sm ghost" style="margin:0;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:6px;height:44px;box-sizing:border-box;padding:0 14px">
                     📁 Unggah
                     <input type="file" id="file_gambar_sampul" accept="image/*" hidden onchange="handleGambarUpload(this)">
