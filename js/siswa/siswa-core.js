@@ -317,7 +317,7 @@ function home() {
             </div>
         </section>
         <div id="home_tugas_banner"></div>
-        <div class="wrap" style="padding:28px 16px 16px">
+        <div class="wrap" style="padding:20px 16px 16px">
             <h2 style="margin:0 0 14px">Materi terbaru</h2>
             ${isCloudSyncing ? skeletonCards(3) : cards(materiWithCover, 'm')}
         </div>
@@ -339,27 +339,48 @@ function countActiveSiswaFilters(mode, topikVal) {
     return count;
 }
 
+function setSiswaFilterSheetOpen(header, mode, open) {
+    if (!header) return;
+    const panel = header.querySelector('.siswa-filter-panel');
+    const backdrop = header.querySelector('.siswa-filter-backdrop');
+    const btn = header.querySelector('.siswa-filter-toggle');
+    if (panel) panel.classList.toggle('is-open', !!open);
+    if (backdrop) backdrop.classList.toggle('is-open', !!open);
+    if (btn) btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+    siswaFilterOpen[mode] = !!open;
+}
+
 function toggleSiswaFilter(btn, mode) {
     const header = btn && btn.closest('.siswa-filter-header');
     if (!header) return;
     const panel = header.querySelector('.siswa-filter-panel');
-    if (!panel) return;
-    const open = panel.classList.toggle('is-open');
-    siswaFilterOpen[mode] = open;
-    btn.setAttribute('aria-expanded', open ? 'true' : 'false');
-    if (!open) {
-        if (mode === 'materi') fTopikMateri = 'Semua';
-        else fTopikQuiz = 'Semua';
+    const nextOpen = !(panel && panel.classList.contains('is-open'));
+    setSiswaFilterSheetOpen(header, mode, nextOpen);
+}
+
+function closeSiswaFilter(el, mode) {
+    const header = (el && el.closest && el.closest('.siswa-filter-header')) || document.querySelector('.siswa-filter-header');
+    setSiswaFilterSheetOpen(header, mode, false);
+}
+
+function resetSiswaFilter(el, mode) {
+    const header = (el && el.closest && el.closest('.siswa-filter-header')) || document.querySelector('.siswa-filter-header');
+    if (!header) return;
+    const panel = header.querySelector('.siswa-filter-panel');
+    if (mode === 'materi') fTopikMateri = 'Semua';
+    else fTopikQuiz = 'Semua';
+    if (panel) {
         const selects = panel.querySelectorAll('select');
         if (selects[0]) selects[0].value = 'semua';
         if (selects[1]) selects[1].value = 'Semua';
-        setKelasSiswaFilter('semua', mode);
-        updateSiswaFilterBadge(btn, mode, 'Semua');
     }
+    setKelasSiswaFilter('semua', mode);
+    updateSiswaFilterBadge(el, mode, 'Semua');
+    setSiswaFilterSheetOpen(header, mode, false);
 }
 
 function updateSiswaFilterBadge(el, mode, topikVal) {
-    const header = el && el.closest('.siswa-filter-header');
+    const header = (el && el.closest && el.closest('.siswa-filter-header')) || document.querySelector('.siswa-filter-header');
     if (!header) return;
     const btn = header.querySelector('.siswa-filter-toggle');
     if (!btn) return;
@@ -375,6 +396,7 @@ function updateSiswaFilterBadge(el, mode, topikVal) {
 function renderSiswaFilterBar({ mode, placeholder, searchVal, onSearch, kelasOpts, topikOpts, topikVal, onKelasChange, onTopikChange }) {
     const activeCount = countActiveSiswaFilters(mode, topikVal);
     const isOpen = !!siswaFilterOpen[mode];
+    const sheetTitle = mode === 'materi' ? 'Filter Materi' : 'Filter Kuis';
     const filterIcon = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="4" y1="6" x2="20" y2="6"/><line x1="7" y1="12" x2="17" y2="12"/><line x1="10" y1="18" x2="14" y2="18"/></svg>`;
     return `
         <div class="crud-header siswa-filter-header">
@@ -389,14 +411,32 @@ function renderSiswaFilterBar({ mode, placeholder, searchVal, onSearch, kelasOpt
                     <span class="siswa-filter-badge"${activeCount === 0 ? ' hidden' : ''}>${activeCount > 0 ? activeCount : ''}</span>
                 </button>
             </div>
+            <div class="siswa-filter-backdrop${isOpen ? ' is-open' : ''}" onclick="closeSiswaFilter(this,'${esc(mode)}')"></div>
             <div class="siswa-filter-panel${isOpen ? ' is-open' : ''}">
-                <select onchange="${onKelasChange}" class="siswa-filter-select">
-                    ${kelasOpts}
-                </select>
-                <select onchange="${onTopikChange}" class="siswa-filter-select">
-                    <option value="Semua" ${topikVal === 'Semua' ? 'selected' : ''}>Semua Topik</option>
-                    ${topikOpts}
-                </select>
+                <div class="siswa-filter-sheet-head">
+                    <div class="siswa-filter-handle" aria-hidden="true"></div>
+                    <div class="siswa-filter-sheet-title-row">
+                        <span class="siswa-filter-sheet-title">${sheetTitle}</span>
+                        <button type="button" class="siswa-filter-sheet-close" onclick="closeSiswaFilter(this,'${esc(mode)}')" aria-label="Tutup filter">✕</button>
+                    </div>
+                </div>
+                <div class="siswa-filter-field">
+                    <label class="siswa-filter-label">Kelas</label>
+                    <select onchange="${onKelasChange}" class="siswa-filter-select">
+                        ${kelasOpts}
+                    </select>
+                </div>
+                <div class="siswa-filter-field">
+                    <label class="siswa-filter-label">Topik</label>
+                    <select onchange="${onTopikChange}" class="siswa-filter-select">
+                        <option value="Semua" ${topikVal === 'Semua' ? 'selected' : ''}>Semua Topik</option>
+                        ${topikOpts}
+                    </select>
+                </div>
+                <div class="siswa-filter-sheet-actions">
+                    <button type="button" class="btn ghost" onclick="resetSiswaFilter(this,'${esc(mode)}')">Reset</button>
+                    <button type="button" class="btn" onclick="closeSiswaFilter(this,'${esc(mode)}')">Terapkan</button>
+                </div>
             </div>
         </div>`;
 }

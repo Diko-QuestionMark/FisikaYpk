@@ -525,12 +525,25 @@ function renderAdminSkeletonRows(count = 4) {
     </div>`).join("");
 }
 
-function openDashboardTugas(tugasId, kelas) {
+function openDashboardTugas(tugasId, kelas, subId = "") {
+  if (subId && typeof openGradeTugasModal === "function") {
+    openGradeTugasModal(subId, "dashboard");
+    return;
+  }
   tab = "tugas";
   edit = null;
   if (typeof curTugasKls !== "undefined") curTugasKls = kelas || null;
   if (typeof curTugasId !== "undefined") curTugasId = tugasId || null;
   if (typeof tugasViewMode !== "undefined") tugasViewMode = "submissions";
+  draw();
+}
+
+function openNewTugasFromDashboard() {
+  tab = "tugas";
+  edit = null;
+  if (typeof curTugasKls !== "undefined") curTugasKls = null;
+  if (typeof curTugasId !== "undefined") curTugasId = "__new__";
+  if (typeof tugasViewMode !== "undefined") tugasViewMode = "edit";
   draw();
 }
 
@@ -581,10 +594,11 @@ function pDashboard() {
       ? pendingSubs.map((s) => {
           const tObj = tugasById.get(s.tugas_id);
           const judulTugas = tObj ? tObj.judul : (s.tugas_id || "Tugas");
-          const safeTid = esc(s.tugas_id || "").replace(/'/g, "\\'");
-          const safeKls = esc(s.kelas || "").replace(/'/g, "\\'");
+          const safeTid = esc(s.tugas_id || "").replace(/'/g, "\'");
+          const safeKls = esc(s.kelas || "").replace(/'/g, "\'");
+          const safeSid = esc(s.id || "").replace(/'/g, "\'");
           return `
-            <div onclick="openDashboardTugas('${safeTid}','${safeKls}')" style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 12px;border-radius:10px;background:var(--bg);border:1px solid var(--border);cursor:pointer">
+            <div onclick="openDashboardTugas('${safeTid}','${safeKls}','${safeSid}')" style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 12px;border-radius:10px;background:var(--bg);border:1px solid var(--border);cursor:pointer">
               <div style="min-width:0;flex:1">
                 <div style="font-size:13.5px;font-weight:700;color:var(--text);overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(s.nama || "Siswa")} <span style="font-weight:600;color:var(--text-muted)">· ${esc(s.kelas || "")}</span></div>
                 <div style="font-size:12px;color:var(--text-muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(judulTugas)}</div>
@@ -622,6 +636,7 @@ function pDashboard() {
       <div style="display:flex;gap:8px;flex-wrap:wrap">
         <button type="button" class="btn sm ghost" onclick="switchTab('materi');edit='new';draw()">${ICON_PLUS} Materi</button>
         <button type="button" class="btn sm ghost" onclick="switchTab('quiz');edit='new';draw()">${ICON_PLUS} Quiz</button>
+        <button type="button" class="btn sm ghost" onclick="openNewTugasFromDashboard()">${ICON_PLUS} Tugas</button>
         <button type="button" class="btn sm ghost" onclick="switchTab('absen')">Isi Absensi</button>
       </div>
     </div>
@@ -636,7 +651,7 @@ function pDashboard() {
     <div class="form-grid-2" style="align-items:start">
       <div class="panel" style="margin-bottom:0">
         <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:12px">
-          <h3 style="margin:0;font-size:15.5px">Tugas Perlu Dinilai ${pendingSubs.length ? `<span style="margin-left:4px;padding:2px 8px;border-radius:999px;font-size:11.5px;background:var(--bg);color:var(--text-muted);border:1px solid var(--border)">${pendingSubs.length}</span>` : ""}</h3>
+          <h3 style="margin:0;font-size:15.5px;display:inline-flex;align-items:center;gap:8px">Tugas Perlu Dinilai ${pendingSubs.length ? `<span style="min-width:20px;height:20px;padding:0 6px;border-radius:999px;background:var(--primary);color:#fff;font-size:11.5px;font-weight:700;display:inline-flex;align-items:center;justify-content:center;line-height:1">${pendingSubs.length}</span>` : ""}</h3>
         </div>
         <div style="display:flex;flex-direction:column;gap:8px;max-height:clamp(360px,54vh,540px);overflow-y:auto;padding-right:4px">${pendingHtml}</div>
       </div>

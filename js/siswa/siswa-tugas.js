@@ -2,13 +2,249 @@
    SISWA-TUGAS.JS — Pengumpulan Tugas Siswa (Foto / PDF)
    ===================================================== */
 
+const MY_TUGAS_SUBS_STORAGE_KEY = 'fisika_my_tugas_subs_v1';
+
 let myTugasSubsCache = [];
+let myTugasSubsHydrated = false;
 let myTugasSubsLoaded = false;
 let myTugasSubsLoading = false;
 let myTugasSubsEmail = '';
 let tugasPendingFiles = []; // File[] baru yang dipilih sebelum dikirim
 let tugasKeepFiles = [];    // File lama yang dipertahankan saat edit/kirim ulang
 let tugasEditResubmitId = null;
+let tugasListSearch = '';
+let tugasListFilter = 'all'; // 'all' | 'pending' | 'submitted' | 'graded' | 'late'
+let tugasFilterOpen = false;
+
+function normTugasEmail(email) {
+    return String(email || '').trim().toLowerCase();
+}
+
+function readCachedMyTugasSubs(email) {
+    const norm = normTugasEmail(email);
+    if (!norm) return { hit: false, items: [] };
+    try {
+        const raw = localStorage.getItem(MY_TUGAS_SUBS_STORAGE_KEY);
+        if (!raw) return { hit: false, items: [] };
+        const parsed = JSON.parse(raw);
+        if (parsed && normTugasEmail(parsed.email) === norm && Array.isArray(parsed.items)) {
+            return { hit: true, items: parsed.items };
+        }
+    } catch (e) {}
+    return { hit: false, items: [] };
+}
+
+function writeCachedMyTugasSubs(email, items) {
+    const norm = normTugasEmail(email);
+    if (!norm) return;
+    try {
+        localStorage.setItem(MY_TUGAS_SUBS_STORAGE_KEY, JSON.stringify({
+            email: norm,
+            items: Array.isArray(items) ? items : [],
+            updated_at: Date.now()
+        }));
+    } catch (e) {}
+}
+
+function clearCachedMyTugasSubs() {
+    try { localStorage.removeItem(MY_TUGAS_SUBS_STORAGE_KEY); } catch (e) {}
+}
+
+function hydrateMyTugasSubsFromCache(email) {
+    const norm = normTugasEmail(email);
+    if (!norm) return false;
+    if (myTugasSubsEmail === norm && (myTugasSubsLoaded || myTugasSubsHydrated)) return true;
+    const cached = readCachedMyTugasSubs(norm);
+    if (cached.hit) {
+        myTugasSubsCache = cached.items;
+        myTugasSubsEmail = norm;
+        myTugasSubsHydrated = true;
+        return true;
+    }
+    if (myTugasSubsEmail && myTugasSubsEmail !== norm) {
+        myTugasSubsCache = [];
+        myTugasSubsHydrated = false;
+        myTugasSubsLoaded = false;
+        myTugasSubsEmail = '';
+    }
+    return false;
+}
+
+function ensureTugasSkeletonStyle() {
+    if (document.getElementById('tg_skel_style')) return;
+    const st = document.createElement('style');
+    st.id = 'tg_skel_style';
+    st.textContent = `
+        @keyframes tgSkelShimmer {
+            0% { background-position: 200% 0; }
+            100% { background-position: -200% 0; }
+        }
+        .tg-skel {
+            background: linear-gradient(90deg, #e2e8f0 25%, #f1f5f9 50%, #e2e8f0 75%);
+            background-size: 200% 100%;
+            animation: tgSkelShimmer 1.3s ease-in-out infinite;
+        }
+    `;
+    document.head.appendChild(st);
+}
+
+function countActiveTugasFilters() {
+    return (tugasListFilter && tugasListFilter !== 'all') ? 1 : 0;
+}
+
+function updateTugasFilterBadge(el) {
+    const header = (el && el.closest && el.closest('.siswa-filter-header')) || document.querySelector('.siswa-filter-header');
+    if (!header) return;
+    const btn = header.querySelector('.siswa-filter-toggle');
+    if (!btn) return;
+    const count = countActiveTugasFilters();
+    btn.classList.toggle('has-active', count > 0);
+    const badge = btn.querySelector('.siswa-filter-badge');
+    if (badge) {
+        badge.textContent = count > 0 ? String(count) : '';
+        badge.hidden = count === 0;
+    }
+}
+
+function setTugasFilterSheetOpen(header, open) {
+    if (!header) return;
+    const panel = header.querySelector('.siswa-filter-panel');
+    const backdrop = header.querySelector('.siswa-filter-backdrop');
+    const btn = header.querySelector('.siswa-filter-toggle');
+    if (panel) panel.classList.toggle('is-open', !!open);
+    if (backdrop) backdrop.classList.toggle('is-open', !!open);
+    if (btn) btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+    tugasFilterOpen = !!open;
+}
+
+function toggleTugasFilter(btn) {
+    const header = btn && btn.closest('.siswa-filter-header');
+    if (!header) return;
+    const panel = header.querySelector('.siswa-filter-panel');
+    const nextOpen = !(panel && panel.classList.contains('is-open'));
+    setTugasFilterSheetOpen(header, nextOpen);
+}
+
+function closeTugasFilter(el) {
+    const header = (el && el.closest && el.closest('.siswa-filter-header')) || document.querySelector('.siswa-filter-header');
+    setTugasFilterSheetOpen(header, false);
+}
+
+function resetTugasFilter(el) {
+    const header = (el && el.closest && el.closest('.siswa-filter-header')) || document.querySelector('.siswa-filter-header');
+    tugasListFilter = 'all';
+    if (header) {
+        const sel = header.querySelector('.siswa-filter-panel select');
+        if (sel) sel.value = 'all';
+    }
+    updateTugasFilterBadge(el);
+    refreshTugasListGridOnly();
+    setTugasFilterSheetOpen(header, false);
+}
+
+function getTugasItemStatus(t) {
+    const sub = myTugasSubsCache.find(s => s.tugas_id === t.id) || null;
+    const isGraded = Boolean(sub && sub.nilai !== null && sub.nilai !== undefined);
+    const late = isTugasPastDeadline(t.deadline);
+    if (isGraded) return { key: 'graded', sub, late, sortOrder: 2 };
+    if (sub) return { key: 'submitted', sub, late, sortOrder: 1 };
+    return { key: late ? 'late' : 'pending', sub: null, late, sortOrder: late ? 3 : 0 };
+}
+
+function buildTugasListCardsHtml(visibleList, isWaitingSubs) {
+    const q = String(tugasListSearch || '').trim().toLowerCase();
+    const filtered = visibleList.filter(t => {
+        if (q) {
+            const hay = `${t.judul || ''} ${t.deskripsi || ''}`.toLowerCase();
+            if (!hay.includes(q)) return false;
+        }
+        if (!isWaitingSubs && tugasListFilter !== 'all') {
+            const stInfo = getTugasItemStatus(t);
+            if (tugasListFilter === 'pending') {
+                if (stInfo.sub) return false;
+            } else if (stInfo.key !== tugasListFilter) {
+                return false;
+            }
+        }
+        return true;
+    });
+
+    if (!filtered.length) {
+        const msg = q || tugasListFilter !== 'all'
+            ? 'Tidak ditemukan tugas yang sesuai dengan pencarian atau filter.'
+            : 'Belum ada tugas untuk saat ini.';
+        return `<div class="empty">${msg}</div>`;
+    }
+
+    const sorted = isWaitingSubs ? filtered : [...filtered].sort((a, b) => {
+        const sa = getTugasItemStatus(a);
+        const sb = getTugasItemStatus(b);
+        if (sa.sortOrder !== sb.sortOrder) return sa.sortOrder - sb.sortOrder;
+        const da = a.deadline ? new Date(a.deadline).getTime() : Number.MAX_SAFE_INTEGER;
+        const db = b.deadline ? new Date(b.deadline).getTime() : Number.MAX_SAFE_INTEGER;
+        if (!Number.isNaN(da) && !Number.isNaN(db) && da !== db) return da - db;
+        return 0;
+    });
+
+    return `
+        <div class="grid" style="grid-template-columns:repeat(auto-fill,minmax(300px,1fr))">
+            ${sorted.map(t => {
+                const { sub, late } = getTugasItemStatus(t);
+                let statusBadge = `<span class="badge" style="background:#f1f5f9;color:var(--text-muted)">Belum dikumpulkan</span>`;
+                if (isWaitingSubs) {
+                    statusBadge = `<span class="tg-skel" style="display:inline-block;width:118px;height:22px;border-radius:999px;vertical-align:middle"></span>`;
+                } else if (sub) {
+                    if (sub.nilai !== null && sub.nilai !== undefined) {
+                        statusBadge = `<span class="badge" style="background:#dcfce7;color:#15803d;font-weight:700">Nilai: ${sub.nilai}</span>`;
+                    } else {
+                        statusBadge = `<span class="badge" style="background:#dcfce7;color:#15803d;font-weight:700">✓ Terkumpul</span>`;
+                    }
+                } else if (late) {
+                    statusBadge = `<span class="badge" style="background:#fee2e2;color:#b91c1c">Melewati batas kumpul</span>`;
+                }
+                const actionLabel = isWaitingSubs
+                    ? `<span class="tg-skel" style="display:inline-block;width:76px;height:16px;border-radius:6px;vertical-align:middle"></span>`
+                    : `<span class="quiz-start-btn">${(sub || late) ? 'Lihat →' : 'Kumpulkan →'}</span>`;
+                return `
+                    <div class="card clickable" onclick="resetTugasUploadDraft();location.hash='#tugas/${esc(t.id)}'" style="gap:10px">
+                        <div>${statusBadge}</div>
+                        <h3 style="margin:0">${esc(t.judul)}</h3>
+                        ${t.deskripsi ? `<p style="margin:0;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden">${esc(t.deskripsi)}</p>` : ''}
+                        <div style="margin-top:auto;padding-top:8px;display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:13px;color:var(--text-muted)">
+                            <span>${esc(formatTugasDeadlineLabel(t.deadline))}</span>
+                            ${actionLabel}
+                        </div>
+                    </div>`;
+            }).join('')}
+        </div>`;
+}
+
+function getVisibleTugasForCurrentStudent() {
+    const st = typeof StudentAuth !== 'undefined' ? StudentAuth.getStudent() : null;
+    if (!st) return [];
+    const allTugas = (D.tugas || []).filter(x => x && x.published !== false);
+    return allTugas.filter(t => !t.kelas || t.kelas === 'Semua' || (typeof matchTugasKelas === 'function' ? matchTugasKelas(st.kelas, t.kelas) : t.kelas === st.kelas));
+}
+
+function refreshTugasListGridOnly() {
+    const gridSlot = document.getElementById('tg_list_grid');
+    if (!gridSlot) return;
+    const stEmail = normTugasEmail(getCurrentStudentEmail());
+    const isWaitingSubs = Boolean(stEmail) && (!myTugasSubsLoaded || myTugasSubsEmail !== stEmail) && !myTugasSubsHydrated;
+    const visibleList = getVisibleTugasForCurrentStudent();
+    gridSlot.innerHTML = buildTugasListCardsHtml(visibleList, isWaitingSubs);
+}
+
+function onTugasListSearchInput(val) {
+    tugasListSearch = String(val || '');
+    refreshTugasListGridOnly();
+}
+
+function onTugasStatusFilterChange(val, el) {
+    tugasListFilter = val || 'all';
+    updateTugasFilterBadge(el);
+    refreshTugasListGridOnly();
+}
 
 function resetTugasUploadDraft() {
     clearPendingTugasPreviews();
@@ -20,20 +256,30 @@ function resetTugasUploadDraft() {
 async function loadMyTugasSubmissions(force = false) {
     const st = typeof StudentAuth !== 'undefined' ? StudentAuth.getStudent() : null;
     const sess = typeof StudentAuth !== 'undefined' ? StudentAuth.get() : null;
-    const stEmail = (st && st.email) || (sess && sess.email) || '';
+    const stEmail = normTugasEmail((st && st.email) || (sess && sess.email) || '');
     if (!st || !stEmail) {
         myTugasSubsCache = [];
+        myTugasSubsHydrated = false;
         myTugasSubsLoaded = false;
         myTugasSubsEmail = '';
+        clearCachedMyTugasSubs();
         return;
     }
+    hydrateMyTugasSubsFromCache(stEmail);
     if (!force && myTugasSubsLoaded && myTugasSubsEmail === stEmail) return;
     if (myTugasSubsLoading || typeof TugasAPI === 'undefined') return;
     myTugasSubsLoading = true;
     try {
-        myTugasSubsCache = await TugasAPI.mySubmissions();
+        const fresh = await TugasAPI.mySubmissions();
+        myTugasSubsCache = Array.isArray(fresh) ? fresh : [];
+        myTugasSubsHydrated = true;
+        myTugasSubsEmail = stEmail;
+        writeCachedMyTugasSubs(stEmail, myTugasSubsCache);
     } catch (e) {
-        myTugasSubsCache = [];
+        // Jika fetch gagal, pertahankan cache lokal yang sudah ter-hydrate agar tidak kedip kosong
+        if (!myTugasSubsHydrated) {
+            myTugasSubsCache = [];
+        }
     } finally {
         myTugasSubsLoaded = true;
         myTugasSubsEmail = stEmail;
@@ -51,7 +297,11 @@ async function loadMyTugasSubmissions(force = false) {
 
 function getPendingTugasList() {
     const st = typeof StudentAuth !== 'undefined' ? StudentAuth.getStudent() : null;
+    const sess = typeof StudentAuth !== 'undefined' ? StudentAuth.get() : null;
     if (!st || !st.kelas) return [];
+    const stEmail = normTugasEmail((st && st.email) || (sess && sess.email) || '');
+    if (stEmail) hydrateMyTugasSubsFromCache(stEmail);
+    if (stEmail && (!myTugasSubsLoaded && !myTugasSubsHydrated)) return [];
     const allTugas = (D.tugas || []).filter(x => x && x.published !== false);
     const doneIds = new Set((myTugasSubsCache || []).map(s => s.tugas_id));
     return allTugas.filter(t => {
@@ -83,11 +333,11 @@ function renderHomeTugasBanner() {
     const first = pending[0];
     const targetHash = pending.length === 1 ? `#tugas/${esc(first.id)}` : '#tugas';
     const subText = pending.length === 1
-        ? `${esc(first.judul)} · Tenggat: ${esc(formatTugasDeadline(first.deadline))}`
+        ? `${esc(first.judul)} · ${esc(formatTugasDeadlineLabel(first.deadline))}`
         : `${esc(first.judul)} dan ${pending.length - 1} tugas lainnya`;
 
     slot.innerHTML = `
-        <div class="wrap" style="padding:18px 16px 0">
+        <div class="wrap" style="padding:20px 16px 0">
             <a href="${targetHash}" class="home-tugas-banner">
                 <div style="min-width:0;flex:1">
                     <div style="font-size:14px;font-weight:800;color:#92400e">📝 Ada ${pending.length} tugas belum dikumpulkan</div>
@@ -103,6 +353,10 @@ function formatTugasDeadline(val) {
     const d = new Date(val);
     if (Number.isNaN(d.getTime())) return String(val);
     return d.toLocaleString('id-ID', { weekday: 'long', day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+}
+
+function formatTugasDeadlineLabel(val) {
+    return val ? `Batas kumpul ${formatTugasDeadline(val)}` : 'Tanpa batas waktu';
 }
 
 function isTugasPastDeadline(val) {
@@ -149,13 +403,17 @@ function tugas(id) {
         return;
     }
 
-    const stEmail = (st && st.email) || (session && session.email) || '';
+    const stEmail = normTugasEmail((st && st.email) || (session && session.email) || '');
+    if (stEmail) hydrateMyTugasSubsFromCache(stEmail);
     if (typeof TugasAPI !== 'undefined' && typeof TugasAPI.preloadDriveClientId === 'function') {
         TugasAPI.preloadDriveClientId();
     }
     if (stEmail && (!myTugasSubsLoaded || myTugasSubsEmail !== stEmail) && !myTugasSubsLoading) {
         setTimeout(() => loadMyTugasSubmissions(false), 0);
     }
+
+    const isWaitingSubs = Boolean(stEmail) && (!myTugasSubsLoaded || myTugasSubsEmail !== stEmail) && !myTugasSubsHydrated;
+    if (isWaitingSubs) ensureTugasSkeletonStyle();
 
     const canSeeTugas = (t) => !t.kelas || t.kelas === 'Semua' || (typeof matchTugasKelas === 'function' ? matchTugasKelas(st.kelas, t.kelas) : t.kelas === st.kelas);
 
@@ -170,33 +428,52 @@ function tugas(id) {
             return;
         }
 
+        const activeCount = countActiveTugasFilters();
+        const isOpen = !!tugasFilterOpen;
+        const searchIcon = typeof ICON_SEARCH_SISWA !== 'undefined'
+            ? ICON_SEARCH_SISWA
+            : `<svg class="crud-search-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>`;
+        const filterIcon = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="4" y1="6" x2="20" y2="6"/><line x1="7" y1="12" x2="17" y2="12"/><line x1="10" y1="18" x2="14" y2="18"/></svg>`;
+
         a.innerHTML = `
-            <div class="grid" style="grid-template-columns:repeat(auto-fill,minmax(300px,1fr))">
-                ${visibleList.map(t => {
-                    const sub = st ? myTugasSubsCache.find(s => s.tugas_id === t.id) : null;
-                    const late = isTugasPastDeadline(t.deadline);
-                    let statusBadge = `<span class="badge" style="background:#f1f5f9;color:var(--text-muted)">Belum dikumpulkan</span>`;
-                    if (sub) {
-                        if (sub.nilai !== null && sub.nilai !== undefined) {
-                            statusBadge = `<span class="badge" style="background:#dcfce7;color:#15803d;font-weight:700">Nilai: ${sub.nilai}</span>`;
-                        } else {
-                            statusBadge = `<span class="badge" style="background:#dcfce7;color:#15803d;font-weight:700">✓ Terkumpul</span>`;
-                        }
-                    } else if (late) {
-                        statusBadge = `<span class="badge" style="background:#fee2e2;color:#b91c1c">Melewati tenggat</span>`;
-                    }
-                    return `
-                        <div class="card clickable" onclick="resetTugasUploadDraft();location.hash='#tugas/${esc(t.id)}'" style="gap:10px">
-                            <div>${statusBadge}</div>
-                            <h3 style="margin:0">${esc(t.judul)}</h3>
-                            ${t.deskripsi ? `<p style="margin:0;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden">${esc(t.deskripsi)}</p>` : ''}
-                            <div style="margin-top:auto;padding-top:8px;display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:13px;color:var(--text-muted)">
-                                <span>Tenggat: ${esc(formatTugasDeadline(t.deadline))}</span>
-                                <span class="quiz-start-btn">${sub ? 'Lihat →' : 'Kumpulkan →'}</span>
-                            </div>
-                        </div>`;
-                }).join('')}
-            </div>`;
+            <div class="crud-header siswa-filter-header">
+                <div class="siswa-search-row">
+                    <div class="crud-search-wrap">
+                        ${searchIcon}
+                        <input type="text" id="tg_list_search" class="crud-search-input" value="${esc(tugasListSearch)}" placeholder="Cari tugas..." oninput="onTugasListSearchInput(this.value)" />
+                    </div>
+                    <button type="button" class="siswa-filter-toggle${activeCount > 0 ? ' has-active' : ''}" onclick="toggleTugasFilter(this)" aria-expanded="${isOpen ? 'true' : 'false'}" aria-label="Filter status tugas">
+                        ${filterIcon}
+                        <span>Filter</span>
+                        <span class="siswa-filter-badge"${activeCount === 0 ? ' hidden' : ''}>${activeCount > 0 ? activeCount : ''}</span>
+                    </button>
+                </div>
+                <div class="siswa-filter-backdrop${isOpen ? ' is-open' : ''}" onclick="closeTugasFilter(this)"></div>
+                <div class="siswa-filter-panel${isOpen ? ' is-open' : ''}">
+                    <div class="siswa-filter-sheet-head">
+                        <div class="siswa-filter-handle" aria-hidden="true"></div>
+                        <div class="siswa-filter-sheet-title-row">
+                            <span class="siswa-filter-sheet-title">Filter Tugas</span>
+                            <button type="button" class="siswa-filter-sheet-close" onclick="closeTugasFilter(this)" aria-label="Tutup filter">✕</button>
+                        </div>
+                    </div>
+                    <div class="siswa-filter-field">
+                        <label class="siswa-filter-label">Status Pengumpulan</label>
+                        <select onchange="onTugasStatusFilterChange(this.value, this)" class="siswa-filter-select">
+                            <option value="all" ${tugasListFilter === 'all' ? 'selected' : ''}>Semua Status</option>
+                            <option value="pending" ${tugasListFilter === 'pending' ? 'selected' : ''}>Belum Dikumpulkan</option>
+                            <option value="submitted" ${tugasListFilter === 'submitted' ? 'selected' : ''}>Terkumpul</option>
+                            <option value="graded" ${tugasListFilter === 'graded' ? 'selected' : ''}>Sudah Dinilai</option>
+                            <option value="late" ${tugasListFilter === 'late' ? 'selected' : ''}>Melewati Batas Kumpul</option>
+                        </select>
+                    </div>
+                    <div class="siswa-filter-sheet-actions">
+                        <button type="button" class="btn ghost" onclick="resetTugasFilter(this)">Reset</button>
+                        <button type="button" class="btn" onclick="closeTugasFilter(this)">Terapkan</button>
+                    </div>
+                </div>
+            </div>
+            <div id="tg_list_grid">${buildTugasListCardsHtml(visibleList, isWaitingSubs)}</div>`;
         return;
     }
 
@@ -250,9 +527,12 @@ function tugas(id) {
                                     <span style="width:100%;font-size:11.5px;font-weight:600;color:var(--text-muted);text-align:center;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(fname)}</span>
                                 </a>`;
                         }
+                        const imgSrc = (String(f.url || '').includes('res.cloudinary.com') && /\.(heic|heif)(\?|$)/i.test(f.url || ''))
+                            ? String(f.url).replace('/image/upload/', '/image/upload/f_jpg,q_auto/')
+                            : f.url;
                         return `
                             <a href="${esc(openUrl)}" target="_blank" rel="noopener" title="Klik untuk perbesar" style="display:block;background:var(--surface);border:1px solid var(--border);border-radius:9px;overflow:hidden">
-                                <img src="${esc(f.url)}" referrerpolicy="no-referrer" alt="Lampiran ${idx + 1}" style="width:100%;height:110px;object-fit:cover;display:block">
+                                <img src="${esc(imgSrc)}" referrerpolicy="no-referrer" alt="Lampiran ${idx + 1}" style="width:100%;height:110px;object-fit:cover;display:block">
                             </a>`;
                     }).join('')}
                 </div>` : ''}
@@ -292,19 +572,29 @@ function tugas(id) {
             </div>`
     ) : '';
 
-    const bodySection = existingHtml + uploadFormHtml;
+    const detailSkeletonHtml = `
+        <div style="margin-top:18px;padding:16px;border-radius:12px;border:1px solid var(--border);background:var(--bg)">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:12px">
+                <div class="tg-skel" style="height:20px;width:48%;border-radius:6px"></div>
+                <div class="tg-skel" style="height:26px;width:96px;border-radius:999px"></div>
+            </div>
+            <div class="tg-skel" style="height:14px;width:70%;border-radius:6px;margin-bottom:10px"></div>
+            <div class="tg-skel" style="height:86px;width:100%;border-radius:10px"></div>
+        </div>`;
+
+    const bodySection = isWaitingSubs ? detailSkeletonHtml : (existingHtml + uploadFormHtml);
 
     a.innerHTML = `
         <div class="content-wrapper" style="max-width:740px;margin:0 auto">
             <div class="qbox">
-                <div style="font-size:13px;color:var(--text-muted);margin-bottom:8px">Tenggat: ${esc(formatTugasDeadline(t.deadline))}</div>
+                <div style="font-size:13px;color:var(--text-muted);margin-bottom:8px">${esc(formatTugasDeadlineLabel(t.deadline))}</div>
                 <h1 style="margin:0 0 10px;font-size:22px;line-height:1.3">${esc(t.judul)}</h1>
                 ${t.deskripsi ? `<p style="margin:0;color:var(--text-muted);font-size:15px;line-height:1.65;white-space:pre-line">${esc(t.deskripsi)}</p>` : ''}
                 ${bodySection}
             </div>
         </div>`;
 
-    if (st && !isGraded) renderTugasPendingList();
+    if (st && !isWaitingSubs && !isGraded) renderTugasPendingList();
 }
 
 function clearPendingTugasPreviews() {
@@ -626,7 +916,12 @@ async function submitTugasSiswa(tugasId) {
         if (saved && saved.submission) {
             myTugasSubsCache = myTugasSubsCache.filter(s => s.tugas_id !== tugasId);
             myTugasSubsCache.unshift(saved.submission);
+            myTugasSubsHydrated = true;
+            writeCachedMyTugasSubs(getCurrentStudentEmail(), myTugasSubsCache);
         }
+        tugasListSearch = '';
+        tugasListFilter = 'all';
+        tugasFilterOpen = false;
         resetTugasUploadDraft();
         if (typeof updateTugasBadge === 'function') updateTugasBadge();
         tugas(tugasId);
@@ -639,8 +934,16 @@ async function submitTugasSiswa(tugasId) {
 
 if (typeof StudentAuth !== 'undefined') {
     StudentAuth.onChange(() => {
+        const curEmail = normTugasEmail(getCurrentStudentEmail());
         myTugasSubsLoaded = false;
+        myTugasSubsHydrated = false;
+        myTugasSubsEmail = '';
         myTugasSubsCache = [];
+        if (!curEmail) {
+            clearCachedMyTugasSubs();
+        } else {
+            hydrateMyTugasSubsFromCache(curEmail);
+        }
         resetTugasUploadDraft();
         if (typeof updateTugasBadge === 'function') updateTugasBadge();
         if (typeof loadMyTugasSubmissions === 'function') loadMyTugasSubmissions(false);

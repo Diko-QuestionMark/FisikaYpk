@@ -733,7 +733,9 @@ const TugasAPI = {
 
     compressImage(file, maxWidth = 1600, quality = 0.82) {
         return new Promise((resolve) => {
-            if (!file || !String(file.type || '').startsWith('image/')) return resolve(file);
+            const isHeic = /image\/(heic|heif)/i.test((file && file.type) || '') || /\.(heic|heif)$/i.test((file && file.name) || '');
+            const isImgFile = file && (String(file.type || '').startsWith('image/') || isHeic || /\.(jpe?g|png|webp)$/i.test(file.name || ''));
+            if (!isImgFile) return resolve(file);
             const url = URL.createObjectURL(file);
             const img = new Image();
             img.onload = () => {
@@ -751,7 +753,7 @@ const TugasAPI = {
                     ctx.drawImage(img, 0, 0, w, h);
                     canvas.toBlob((blob) => {
                         URL.revokeObjectURL(url);
-                        if (!blob || blob.size >= file.size) return resolve(file);
+                        if (!blob || (!isHeic && blob.size >= file.size)) return resolve(file);
                         const baseName = (file.name || 'foto').replace(/\.[^.]+$/, '');
                         resolve(new File([blob], `${baseName}.jpg`, { type: 'image/jpeg' }));
                     }, 'image/jpeg', quality);
@@ -894,7 +896,7 @@ const TugasAPI = {
         if (!s || !s.credential) throw new Error('Silakan masuk dengan akun Google terlebih dahulu.');
 
         const isPdf = rawFile.type === 'application/pdf' || /\.pdf$/i.test(rawFile.name || '');
-        const isImg = String(rawFile.type || '').startsWith('image/');
+        const isImg = String(rawFile.type || '').startsWith('image/') || /\.(heic|heif|jpe?g|png|webp)$/i.test(rawFile.name || '');
         if (!isPdf && !isImg) throw new Error('Format file harus berupa foto (JPG/PNG) atau PDF.');
         if (isPdf && rawFile.size > 15 * 1024 * 1024) {
             throw new Error(`Ukuran PDF "${rawFile.name}" melebihi batas 15 MB.`);
