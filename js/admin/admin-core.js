@@ -39,7 +39,7 @@ document.addEventListener("click", (e) => {
 });
 
 let D = Store.get(),
-  tab = "materi",
+  tab = "dashboard",
   edit = null,
   sidebarMini = localStorage.getItem("fisika_sidebar_mini") === "1",
   isDirty = false,
@@ -48,7 +48,7 @@ let D = Store.get(),
   _lastAdminHash = "",
   _adminHistoryBound = false;
 
-const VALID_ADMIN_TABS = new Set(["materi", "quiz", "ujian", "tugas", "absen", "siswa", "site", "data"]);
+const VALID_ADMIN_TABS = new Set(["dashboard", "materi", "quiz", "ujian", "tugas", "absen", "siswa", "site", "data"]);
 
 function getAdminRouteHash() {
   const params = new URLSearchParams();
@@ -119,7 +119,7 @@ function applyAdminHash(hashStr) {
     return;
   }
 
-  tab = VALID_ADMIN_TABS.has(nextTabRaw) ? nextTabRaw : "materi";
+  tab = VALID_ADMIN_TABS.has(nextTabRaw) ? nextTabRaw : "dashboard";
 
   if (tab === "materi") {
     edit = params.get("edit") || null;
@@ -156,7 +156,7 @@ function setupAdminHistory() {
   _adminHistoryBound = true;
   window.addEventListener("popstate", () => {
     if (!isAuth()) return;
-    const incomingHash = location.hash || "#materi";
+    const incomingHash = location.hash || "#dashboard";
     if (incomingHash === _lastAdminHash) return;
     if (isDirty && !confirmLeaveUnsaved()) {
       history.pushState(null, "", _lastAdminHash || getAdminRouteHash());
@@ -198,6 +198,7 @@ const navSvg = (body) =>
   `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${body}</svg>`;
 
 const TABS = [
+  ["dashboard", navSvg('<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/>'), "Dashboard"],
   ["materi", navSvg('<path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/>'), "Materi"],
   ["quiz", navSvg('<rect x="3" y="3" width="18" height="18" rx="4"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/>'), "Quiz"],
   ["ujian", navSvg('<path d="M22 10v6M2 10l10-5 10 5-10 5z"/><path d="M6 12v5c3 3 9 3 12 0v-5"/>'), "Ujian"],
@@ -467,6 +468,7 @@ function draw() {
     <h2 style="margin:0">${curTab ? curTab[2] : "Admin"}</h2>
   </div>`;
   $("#app").innerHTML = {
+    dashboard: pDashboard,
     materi: pMateri,
     quiz: pQuiz,
     ujian: pUjian,
@@ -490,6 +492,143 @@ function draw() {
   }
 
   if (typeof afterDraw === "function") afterDraw();
+}
+
+function renderAdminSkeletonRows(count = 4) {
+  return Array.from({ length: count }, () => `
+    <div class="sk-admin-row">
+      <div style="flex:1;min-width:0;display:flex;flex-direction:column;gap:7px">
+        <div class="sk-admin-line" style="width:62%;height:13px"></div>
+        <div class="sk-admin-line" style="width:42%;height:10px"></div>
+      </div>
+      <div class="sk-admin-line" style="width:52px;height:20px;border-radius:999px"></div>
+    </div>`).join("");
+}
+
+function openDashboardTugas(tugasId, kelas) {
+  tab = "tugas";
+  edit = null;
+  if (typeof curTugasKls !== "undefined") curTugasKls = kelas || null;
+  if (typeof curTugasId !== "undefined") curTugasId = tugasId || null;
+  if (typeof tugasViewMode !== "undefined") tugasViewMode = "submissions";
+  draw();
+}
+
+function pDashboard() {
+  if (typeof tugasSubLoaded !== "undefined" && !tugasSubLoaded && typeof tugasSubLoading !== "undefined" && !tugasSubLoading && typeof loadTugasSubmissions === "function") {
+    setTimeout(() => loadTugasSubmissions(false), 0);
+  }
+  if (typeof nilaiLoaded !== "undefined" && !nilaiLoaded && typeof nilaiLoading !== "undefined" && !nilaiLoading && typeof loadNilai === "function") {
+    setTimeout(() => loadNilai(false), 0);
+  }
+
+  const todayStr = new Date().toLocaleDateString("id-ID", {
+    weekday: "long",
+    day: "numeric",
+    month: "long",
+    year: "numeric",
+  });
+
+  const materiCount = (D.materi || []).length;
+  const quizList = D.quiz || [];
+  const quizCount = quizList.filter((x) => !x.examMode).length;
+  const ujianCount = quizList.filter((x) => !!x.examMode).length;
+  const tugasCount = (D.tugas || []).length;
+  const kelasMap = D.kelas_siswa || {};
+  const kelasKeys = Object.keys(kelasMap);
+  const siswaCount = kelasKeys.reduce((acc, k) => acc + (Array.isArray(kelasMap[k]) ? kelasMap[k].length : 0), 0);
+
+  const tugasById = new Map((D.tugas || []).map((t) => [t.id, t]));
+  const allSubs = typeof tugasSubCache !== "undefined" && Array.isArray(tugasSubCache) ? tugasSubCache : [];
+  const pendingSubs = allSubs
+    .filter((s) => s && (s.nilai === null || s.nilai === undefined))
+    .sort((a, b) => (Number(b.submitted_at) || 0) - (Number(a.submitted_at) || 0));
+
+  const recentNilai = (typeof nilaiRows !== "undefined" && Array.isArray(nilaiRows) ? [...nilaiRows] : [])
+    .sort((a, b) => (Number(b.created_at) || 0) - (Number(a.created_at) || 0))
+    .slice(0, 30);
+
+  const statCard = (label, val, sub, onClick) => `
+    <button type="button" onclick="${onClick}" style="text-align:left;padding:16px 18px;border-radius:14px;background:var(--surface);border:1px solid var(--border);cursor:pointer;display:flex;flex-direction:column;gap:4px;font:inherit;transition:border-color 0.15s ease">
+      <span style="font-size:12.5px;font-weight:700;color:var(--text-muted)">${esc(label)}</span>
+      <span style="font-size:26px;font-weight:800;line-height:1.15;color:var(--text)">${esc(String(val))}</span>
+      <span style="font-size:12px;color:var(--text-muted)">${esc(sub)}</span>
+    </button>`;
+
+  const pendingHtml = typeof tugasSubLoaded !== "undefined" && !tugasSubLoaded
+    ? renderAdminSkeletonRows(4)
+    : pendingSubs.length
+      ? pendingSubs.map((s) => {
+          const tObj = tugasById.get(s.tugas_id);
+          const judulTugas = tObj ? tObj.judul : (s.tugas_id || "Tugas");
+          const safeTid = esc(s.tugas_id || "").replace(/'/g, "\\'");
+          const safeKls = esc(s.kelas || "").replace(/'/g, "\\'");
+          return `
+            <div onclick="openDashboardTugas('${safeTid}','${safeKls}')" style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 12px;border-radius:10px;background:var(--bg);border:1px solid var(--border);cursor:pointer">
+              <div style="min-width:0;flex:1">
+                <div style="font-size:13.5px;font-weight:700;color:var(--text);overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(s.nama || "Siswa")} <span style="font-weight:600;color:var(--text-muted)">· ${esc(s.kelas || "")}</span></div>
+                <div style="font-size:12px;color:var(--text-muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(judulTugas)}</div>
+              </div>
+              <span style="font-size:12.5px;font-weight:700;color:var(--primary);white-space:nowrap">Periksa →</span>
+            </div>`;
+        }).join("")
+      : `<div style="padding:20px 12px;text-align:center;font-size:13.5px;color:var(--text-muted);background:var(--bg);border-radius:10px">Semua kiriman tugas sudah dinilai ✓</div>`;
+
+  const nilaiHtml = typeof nilaiLoaded !== "undefined" && !nilaiLoaded
+    ? renderAdminSkeletonRows(4)
+    : recentNilai.length
+      ? recentNilai.map((r) => {
+          const skor = Number(r.skor) || 0;
+          const skorBg = skor >= 75 ? "#dcfce7" : skor >= 50 ? "#fef3c7" : "#fee2e2";
+          const skorColor = skor >= 75 ? "#15803d" : skor >= 50 ? "#92400e" : "#b91c1c";
+          const safeQid = esc(r.quiz_id || "").replace(/'/g, "\\'");
+          return `
+            <div onclick="openNilaiQuiz('${safeQid}')" style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 12px;border-radius:10px;background:var(--bg);border:1px solid var(--border);cursor:pointer">
+              <div style="min-width:0;flex:1">
+                <div style="font-size:13.5px;font-weight:700;color:var(--text);overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(r.nama || "Siswa")} <span style="font-weight:600;color:var(--text-muted)">· ${esc(r.kelas || "")}</span></div>
+                <div style="font-size:12px;color:var(--text-muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(r.quiz_judul || "Kuis")}</div>
+              </div>
+              <span style="min-width:38px;text-align:center;padding:3px 9px;border-radius:999px;font-size:12.5px;font-weight:800;background:${skorBg};color:${skorColor}">${skor}</span>
+            </div>`;
+        }).join("")
+      : `<div style="padding:20px 12px;text-align:center;font-size:13.5px;color:var(--text-muted);background:var(--bg);border-radius:10px">Belum ada nilai kuis/ujian masuk.</div>`;
+
+  return `
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:18px">
+      <div>
+        <h2 style="margin:0 0 2px;font-size:20px;color:var(--text)">Ringkasan Panel Guru</h2>
+        <div style="font-size:13px;color:var(--text-muted)">${esc(todayStr)}</div>
+      </div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap">
+        <button type="button" class="btn sm ghost" onclick="switchTab('materi');edit='new';draw()">${ICON_PLUS} Materi</button>
+        <button type="button" class="btn sm ghost" onclick="switchTab('quiz');edit='new';draw()">${ICON_PLUS} Quiz</button>
+        <button type="button" class="btn sm ghost" onclick="switchTab('absen')">Isi Absensi</button>
+      </div>
+    </div>
+
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px;margin-bottom:16px">
+      ${statCard("Materi", materiCount, "Bahan ajar aktif", "switchTab('materi')")}
+      ${statCard("Quiz & Ujian", quizCount + ujianCount, `${quizCount} quiz · ${ujianCount} ujian`, "switchTab('quiz')")}
+      ${statCard("Tugas", tugasCount, pendingSubs.length ? `${pendingSubs.length} perlu dinilai` : "Semua dinilai", "switchTab('tugas')")}
+      ${statCard("Siswa", siswaCount, `${kelasKeys.length} kelas terdaftar`, "switchTab('siswa')")}
+    </div>
+
+    <div class="form-grid-2" style="align-items:start">
+      <div class="panel" style="margin-bottom:0">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:12px">
+          <h3 style="margin:0;font-size:15.5px">Tugas Perlu Dinilai ${pendingSubs.length ? `<span style="margin-left:4px;padding:2px 8px;border-radius:999px;font-size:11.5px;background:var(--bg);color:var(--text-muted);border:1px solid var(--border)">${pendingSubs.length}</span>` : ""}</h3>
+        </div>
+        <div style="display:flex;flex-direction:column;gap:8px;max-height:clamp(360px,54vh,540px);overflow-y:auto;padding-right:4px">${pendingHtml}</div>
+      </div>
+
+      <div class="panel" style="margin-bottom:0">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:12px">
+          <h3 style="margin:0;font-size:15.5px">Nilai Quiz &amp; Ujian Terbaru</h3>
+        </div>
+        <div style="display:flex;flex-direction:column;gap:8px;max-height:clamp(360px,54vh,540px);overflow-y:auto;padding-right:4px">${nilaiHtml}</div>
+      </div>
+    </div>
+  `;
 }
 
 /* Helper Komponen UI Bersama - Modern Clean Cards */

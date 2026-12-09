@@ -190,16 +190,63 @@
     margin-left: 72px;
   }
 
-  .admin-layout.is-sidebar-mini .sidebar-brand,
+  .admin-layout.is-sidebar-mini .sidebar-title,
   .admin-layout.is-sidebar-mini .sidebar-label,
   .admin-layout.is-sidebar-mini .neon-cloud-badge {
     display: none !important;
   }
 
   .admin-layout.is-sidebar-mini .sidebar-header {
+    position: relative;
     justify-content: center;
     padding: 0 10px 20px;
   }
+
+  .admin-layout.is-sidebar-mini .sidebar-brand {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: opacity 0.15s ease;
+  }
+
+  .admin-layout.is-sidebar-mini .sidebar-collapse-btn {
+    position: absolute;
+    left: 50%;
+    top: 0;
+    transform: translateX(-50%);
+    opacity: 0;
+    transition: opacity 0.15s ease, background-color 0.15s ease;
+  }
+
+  .admin-layout.is-sidebar-mini .sidebar-header:hover .sidebar-brand {
+    opacity: 0;
+  }
+
+  .admin-layout.is-sidebar-mini .sidebar-header:hover .sidebar-collapse-btn,
+  .admin-layout.is-sidebar-mini .sidebar-collapse-btn:focus-visible {
+    opacity: 1;
+    background: rgba(255, 255, 255, 0.12);
+    color: #fff;
+  }
+}
+
+.sk-admin-row {
+  padding: 12px 14px;
+  border-radius: 10px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.sk-admin-line {
+  height: 12px;
+  border-radius: 6px;
+  background: linear-gradient(90deg, #e2e8f0 25%, #f1f5f9 50%, #e2e8f0 75%);
+  background-size: 200% 100%;
+  animation: skShimmer 1.3s ease-in-out infinite;
 }
 
 .mobile-toggle {
@@ -323,6 +370,25 @@ textarea {
   label { font-size: 13px; margin: 10px 0 4px; }
   input, select, textarea { padding: 8px 10px; font-size: 14px; }
   textarea { min-height: 100px; }
-  .mobile-toggle { display: inline-flex !important; }
+  .sk-admin-row {
+  padding: 12px 14px;
+  border-radius: 10px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.sk-admin-line {
+  height: 12px;
+  border-radius: 6px;
+  background: linear-gradient(90deg, #e2e8f0 25%, #f1f5f9 50%, #e2e8f0 75%);
+  background-size: 200% 100%;
+  animation: skShimmer 1.3s ease-in-out infinite;
+}
+
+.mobile-toggle { display: inline-flex !important; }
   .form-grid-2 { grid-template-columns: 1fr; gap: 0; }
 }

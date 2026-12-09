@@ -23,7 +23,7 @@ async function loadTugasSubmissions(force = false) {
   } finally {
     tugasSubLoaded = true;
     tugasSubLoading = false;
-    if (tab === "tugas") draw();
+    if (tab === "tugas" || tab === "dashboard") draw();
   }
 }
 
@@ -296,7 +296,7 @@ function pTugas() {
     <details open style="background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:12px 16px;margin-bottom:14px">
       <summary style="cursor:pointer;font-weight:700;font-size:14px;color:var(--text)">Sudah Mengumpulkan (${subsFiltered.length} siswa)</summary>
       ${tugasSubLoading
-        ? `<div style="margin-top:12px;font-size:13.5px;color:var(--text-muted)">Memuat pengumpulan tugas...</div>`
+        ? `<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:10px;margin-top:12px">${typeof renderAdminSkeletonRows === "function" ? renderAdminSkeletonRows(4) : ""}</div>`
         : (subsFiltered.length
             ? `<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:10px;margin-top:12px">${subCards}</div>`
             : `<div style="margin-top:12px;font-size:13.5px;color:var(--text-muted)">Belum ada siswa yang mengumpulkan tugas ini.</div>`)}

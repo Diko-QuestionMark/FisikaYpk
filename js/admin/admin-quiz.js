@@ -1375,7 +1375,7 @@ async function loadNilai(force = false) {
     nilaiLoaded = true;
   } finally {
     nilaiLoading = false;
-    if ((tab === "quiz" || tab === "ujian") && !edit) draw();
+    if (((tab === "quiz" || tab === "ujian") && !edit) || tab === "dashboard") draw();
   }
 }
 

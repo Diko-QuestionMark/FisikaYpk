@@ -209,6 +209,22 @@ const NilaiDB = {
 const AUTH_PROXY_URL = '/.netlify/functions/auth';
 const STUDENT_AUTH_KEY = 'fisika_student_auth_v1';
 
+function isStudentTokenExpired(token) {
+    try {
+        const str = String(token || '');
+        const parts = str.split('.');
+        if (parts.length !== 3) return false;
+        const b64 = parts[1].replace(/-/g, '+').replace(/_/g, '/');
+        const pad = b64.length % 4 ? '='.repeat(4 - (b64.length % 4)) : '';
+        const data = JSON.parse(atob(b64 + pad));
+        if (!data || !data.exp) return false;
+        const expMs = str.startsWith('fs1.') ? Number(data.exp) : Number(data.exp) * 1000;
+        return Date.now() > expMs;
+    } catch (e) {
+        return false;
+    }
+}
+
 const StudentAuth = {
     _clientId: null,
     _listeners: [],
@@ -223,7 +239,14 @@ const StudentAuth = {
     },
 
     get() {
-        try { return JSON.parse(localStorage.getItem(STUDENT_AUTH_KEY)) || null; }
+        try {
+            const s = JSON.parse(localStorage.getItem(STUDENT_AUTH_KEY)) || null;
+            if (s && s.credential && isStudentTokenExpired(s.credential)) {
+                localStorage.removeItem(STUDENT_AUTH_KEY);
+                return null;
+            }
+            return s;
+        }
         catch (e) { return null; }
     },
 
@@ -259,7 +282,10 @@ const StudentAuth = {
             body: JSON.stringify(payload || {})
         });
         const data = await res.json().catch(() => ({}));
-        if (!res.ok) throw new Error(data.error || ('HTTP ' + res.status));
+        if (!res.ok) {
+            if (res.status === 401 && typeof StudentAuth !== 'undefined') StudentAuth.set(null);
+            throw new Error(data.error || ('HTTP ' + res.status));
+        }
         return data;
     },
 
@@ -277,7 +303,7 @@ const StudentAuth = {
     async verify(credential) {
         const res = await this.call({ action: 'verify', credential });
         const session = {
-            credential,
+            credential: res.sessionToken || credential,
             email: res.email || '',
             picture: res.picture || (res.student && res.student.picture) || '',
             linked: !!res.linked,
@@ -293,7 +319,7 @@ const StudentAuth = {
         if (!cur || !cur.credential) throw new Error('Sesi Google belum ada, silakan masuk ulang.');
         const res = await this.call({ action: 'bind', credential: cur.credential, kelas, nama });
         const session = {
-            credential: cur.credential,
+            credential: res.sessionToken || cur.credential,
             email: cur.email,
             picture: (res.student && res.student.picture) || cur.picture || '',
             linked: true,
@@ -675,7 +701,10 @@ const TugasAPI = {
             body: JSON.stringify(payload || {})
         });
         const data = await res.json().catch(() => ({}));
-        if (!res.ok) throw new Error(data.error || ('HTTP ' + res.status));
+        if (!res.ok) {
+            if (res.status === 401 && typeof StudentAuth !== 'undefined') StudentAuth.set(null);
+            throw new Error(data.error || ('HTTP ' + res.status));
+        }
         return data;
     },
 

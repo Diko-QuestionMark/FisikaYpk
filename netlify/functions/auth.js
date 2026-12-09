@@ -1,4 +1,46 @@
 /* Netlify Function: Autentikasi Akun Siswa via Google Sign-In & NeonDB */
+const crypto = require('crypto');
+
+const SESSION_TTL_MS = 180 * 24 * 60 * 60 * 1000; // 180 hari (1 semester)
+
+function getSessionSecret() {
+  const raw = process.env.SESSION_SECRET || process.env.CLOUDINARY_API_SECRET || process.env.NEON_CONN || '';
+  if (!raw) throw new Error('Session secret belum tersedia.');
+  return crypto.createHash('sha256').update(`fisikaku:${raw}`).digest();
+}
+
+function createSessionToken(email, picture = '') {
+  const payload = Buffer.from(JSON.stringify({
+    email: String(email || '').trim().toLowerCase(),
+    picture: String(picture || ''),
+    exp: Date.now() + SESSION_TTL_MS
+  })).toString('base64url');
+  const sig = crypto.createHmac('sha256', getSessionSecret()).update(payload).digest('base64url');
+  return `fs1.${payload}.${sig}`;
+}
+
+function verifySessionToken(token) {
+  const parts = String(token || '').split('.');
+  if (parts.length !== 3 || parts[0] !== 'fs1') return null;
+  const [, payload, sig] = parts;
+  const expectedSig = crypto.createHmac('sha256', getSessionSecret()).update(payload).digest('base64url');
+  const a = Buffer.from(sig);
+  const b = Buffer.from(expectedSig);
+  if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) {
+    throw new Error('Sesi tidak valid. Silakan masuk ulang.');
+  }
+  let data = {};
+  try {
+    data = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8'));
+  } catch (e) {
+    throw new Error('Sesi tidak valid. Silakan masuk ulang.');
+  }
+  if (!data.email || !data.exp || Date.now() > Number(data.exp)) {
+    throw new Error('Sesi sudah berakhir. Silakan masuk ulang.');
+  }
+  return { email: String(data.email).trim().toLowerCase(), name: '', picture: String(data.picture || '') };
+}
+
 const jsonRes = (statusCode, data) => ({
   statusCode,
   headers: { 'Content-Type': 'application/json' },
@@ -42,6 +84,9 @@ async function ensureStudentTable() {
 
 async function verifyGoogleToken(credential) {
   if (!credential) throw new Error('Token Google tidak ditemukan.');
+  if (String(credential).startsWith('fs1.')) {
+    return verifySessionToken(credential);
+  }
   const res = await fetch(`https://oauth2.googleapis.com/tokeninfo?id_token=${encodeURIComponent(credential)}`);
   if (!res.ok) throw new Error('Token Google tidak valid atau sudah kedaluwarsa.');
   const info = await res.json();
@@ -80,6 +125,7 @@ exports.handler = async (event) => {
 
     if (action === 'verify') {
       const { email, picture } = await verifyGoogleToken(body.credential);
+      const sessionToken = createSessionToken(email, picture);
       const rows = await neonQuery(
         'SELECT email, kelas, nama, picture, created_at FROM student_accounts WHERE email = $1 LIMIT 1;',
         [email]
@@ -89,14 +135,15 @@ exports.handler = async (event) => {
           await neonQuery('UPDATE student_accounts SET picture = $1 WHERE email = $2;', [picture, email]);
           rows[0].picture = picture;
         }
-        return jsonRes(200, { ok: true, linked: true, email, picture, student: rows[0] });
+        return jsonRes(200, { ok: true, linked: true, email, picture, student: rows[0], sessionToken });
       }
       const claimed = await neonQuery('SELECT kelas, nama FROM student_accounts;');
-      return jsonRes(200, { ok: true, linked: false, email, picture, claimed });
+      return jsonRes(200, { ok: true, linked: false, email, picture, claimed, sessionToken });
     }
 
     if (action === 'bind') {
       const { email, picture } = await verifyGoogleToken(body.credential);
+      const sessionToken = createSessionToken(email, picture);
       const kelas = String(body.kelas || '').trim();
       const nama = String(body.nama || '').trim();
       if (!kelas || !nama) {
@@ -107,7 +154,7 @@ exports.handler = async (event) => {
         [email]
       );
       if (existingEmail.length) {
-        return jsonRes(200, { ok: true, linked: true, student: existingEmail[0] });
+        return jsonRes(200, { ok: true, linked: true, student: existingEmail[0], sessionToken });
       }
       const existingStudent = await neonQuery(
         'SELECT email FROM student_accounts WHERE LOWER(kelas) = LOWER($1) AND LOWER(nama) = LOWER($2) LIMIT 1;',
@@ -121,7 +168,7 @@ exports.handler = async (event) => {
         'INSERT INTO student_accounts (email, kelas, nama, picture, created_at) VALUES ($1, $2, $3, $4, $5);',
         [email, kelas, nama, picture, now]
       );
-      return jsonRes(200, { ok: true, linked: true, student: { email, kelas, nama, picture, created_at: now } });
+      return jsonRes(200, { ok: true, linked: true, student: { email, kelas, nama, picture, created_at: now }, sessionToken });
     }
 
     if (action === 'my_results') {

@@ -46,8 +46,39 @@ async function ensureTugasTable() {
   `);
 }
 
+function getSessionSecret() {
+  const raw = process.env.SESSION_SECRET || process.env.CLOUDINARY_API_SECRET || process.env.NEON_CONN || '';
+  if (!raw) throw new Error('Session secret belum tersedia.');
+  return crypto.createHash('sha256').update(`fisikaku:${raw}`).digest();
+}
+
+function verifySessionToken(token) {
+  const parts = String(token || '').split('.');
+  if (parts.length !== 3 || parts[0] !== 'fs1') return null;
+  const [, payload, sig] = parts;
+  const expectedSig = crypto.createHmac('sha256', getSessionSecret()).update(payload).digest('base64url');
+  const a = Buffer.from(sig);
+  const b = Buffer.from(expectedSig);
+  if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) {
+    throw new Error('Sesi tidak valid. Silakan masuk ulang.');
+  }
+  let data = {};
+  try {
+    data = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8'));
+  } catch (e) {
+    throw new Error('Sesi tidak valid. Silakan masuk ulang.');
+  }
+  if (!data.email || !data.exp || Date.now() > Number(data.exp)) {
+    throw new Error('Sesi sudah berakhir. Silakan masuk ulang.');
+  }
+  return { email: String(data.email).trim().toLowerCase(), picture: String(data.picture || '') };
+}
+
 async function verifyGoogleToken(credential) {
   if (!credential) throw new Error('Token Google tidak ditemukan.');
+  if (String(credential).startsWith('fs1.')) {
+    return verifySessionToken(credential);
+  }
   const res = await fetch(`https://oauth2.googleapis.com/tokeninfo?id_token=${encodeURIComponent(credential)}`);
   if (!res.ok) throw new Error('Sesi Google tidak valid atau sudah kedaluwarsa. Silakan masuk ulang.');
   const info = await res.json();
@@ -147,7 +178,7 @@ exports.handler = async (event) => {
       const rawFiles = Array.isArray(body.files) ? body.files : [];
       const files = rawFiles
         .filter((f) => f && f.url)
-        .slice(0, 6)
+        .slice(0, 10)
         .map((f) => ({
           url: String(f.url),
           publicId: String(f.publicId || ''),
