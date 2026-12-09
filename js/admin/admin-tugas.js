@@ -24,6 +24,7 @@ async function loadTugasSubmissions(force = false) {
     tugasSubLoaded = true;
     tugasSubLoading = false;
     if (tab === "tugas" || tab === "dashboard") draw();
+    else if (typeof updateAdminSidebarBadges === "function") updateAdminSidebarBadges();
   }
 }
 
@@ -85,6 +86,10 @@ function pTugas() {
       const icon = typeof getKelasIcon === "function" ? getKelasIcon(k, idx) : "📝";
       const tugasForKls = D.tugas.filter((t) => typeof matchTugasKelas === "function" ? matchTugasKelas(k, t.kelas) : t.kelas === k);
       const siswaCount = ((D.kelas_siswa && D.kelas_siswa[k]) || []).length;
+      const kLower = String(k || "").trim().toLowerCase();
+      const ungradedForKls = tugasSubLoaded
+        ? tugasSubCache.filter((s) => s && String(s.kelas || "").trim().toLowerCase() === kLower && (s.nilai === null || s.nilai === undefined)).length
+        : 0;
 
       return `
         <div class="crud-card has-thumb" style="cursor:pointer" onclick="openTugasKelas('${safeK}')">
@@ -92,7 +97,7 @@ function pTugas() {
           <div class="crud-card-main">
             <div class="crud-card-left">
               <h3 class="crud-card-title">${esc(labelK)}</h3>
-              <div class="crud-card-sub">${tugasForKls.length} tugas · ${siswaCount} siswa</div>
+              <div class="crud-card-sub">${tugasForKls.length} tugas · ${siswaCount} siswa${ungradedForKls > 0 ? ` · <b style="color:var(--primary)">${ungradedForKls} belum dinilai</b>` : ""}</div>
             </div>
             <div class="crud-actions">
               <button type="button" class="btn sm ghost" onclick="event.stopPropagation();openTugasKelas('${safeK}')">Buka →</button>
@@ -130,6 +135,7 @@ function pTugas() {
         s.tugas_id === t.id && (!curTugasKls || String(s.kelas || "").toLowerCase() === String(curTugasKls).toLowerCase())
       );
       const gradedCount = subs.filter((s) => s.nilai !== null && s.nilai !== undefined).length;
+      const ungradedCount = subs.length - gradedCount;
       const safeId = esc(t.id).replace(/'/g, "\\'");
       const pubBadge = t.published === false
         ? `<span class="badge" style="background:#f1f5f9;color:var(--text-muted)">Draft</span>`
@@ -144,7 +150,7 @@ function pTugas() {
                 <h3 class="crud-card-title">${esc(t.judul)}</h3>
                 ${pubBadge}
               </div>
-              <div class="crud-card-sub">Tenggat: ${esc(formatDeadline(t.deadline))} · ${subs.length} terkumpul (${gradedCount} dinilai)</div>
+              <div class="crud-card-sub">Tenggat: ${esc(formatDeadline(t.deadline))} · ${subs.length} terkumpul${ungradedCount > 0 ? ` · <b style="color:var(--primary)">${ungradedCount} belum dinilai</b>` : (subs.length ? " · semua dinilai" : "")}</div>
             </div>
             <div class="crud-actions" onclick="event.stopPropagation()">
               <div class="crud-menu-wrap">

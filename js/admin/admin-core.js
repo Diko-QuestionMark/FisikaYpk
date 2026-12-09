@@ -454,14 +454,34 @@ function renderAdmin() {
   draw();
 }
 
+function getAdminTugasPendingCount() {
+  if (typeof tugasSubCache === "undefined" || !Array.isArray(tugasSubCache)) return 0;
+  return tugasSubCache.filter((s) => s && (s.nilai === null || s.nilai === undefined)).length;
+}
+
+function updateAdminSidebarBadges() {
+  const badge = document.querySelector("#sidenav .sidebar-badge");
+  const n = getAdminTugasPendingCount();
+  if (badge) {
+    badge.textContent = n > 99 ? "99+" : String(n);
+    badge.style.display = n > 0 ? "inline-flex" : "none";
+  }
+}
+
 function draw() {
   if (!isAuth()) return;
   if (!isEditingForm()) isDirty = false;
+  if (typeof tugasSubLoaded !== "undefined" && !tugasSubLoaded && typeof tugasSubLoading !== "undefined" && !tugasSubLoading && typeof loadTugasSubmissions === "function") {
+    setTimeout(() => loadTugasSubmissions(false), 0);
+  }
 
-  $("#sidenav").innerHTML = TABS.map(
-    (t) =>
-      `<button class="sidebar-item${tab === t[0] ? " active" : ""}" onclick="switchTab('${t[0]}')" title="${t[2]}"><span class="sidebar-icon">${t[1]}</span><span class="sidebar-label">${t[2]}</span></button>`,
-  ).join("");
+  const pendingTugasCount = getAdminTugasPendingCount();
+  $("#sidenav").innerHTML = TABS.map((t) => {
+    const badgeHtml = t[0] === "tugas"
+      ? `<span class="sidebar-badge" style="display:${pendingTugasCount > 0 ? "inline-flex" : "none"}">${pendingTugasCount > 99 ? "99+" : pendingTugasCount}</span>`
+      : "";
+    return `<button class="sidebar-item${tab === t[0] ? " active" : ""}" onclick="switchTab('${t[0]}')" title="${t[2]}"><span class="sidebar-icon">${t[1]}</span><span class="sidebar-label">${t[2]}</span>${badgeHtml}</button>`;
+  }).join("");
   const curTab = TABS.find((t) => t[0] === tab);
   $("#topbar").innerHTML = `<div style="display:flex;align-items:center;gap:12px">
     <button type="button" class="btn sm ghost mobile-toggle" onclick="toggleSidebar()" style="padding:4px 10px;font-size:18px">☰</button>

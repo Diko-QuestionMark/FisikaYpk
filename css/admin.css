@@ -228,6 +228,35 @@
     background: rgba(255, 255, 255, 0.12);
     color: #fff;
   }
+
+  .admin-layout.is-sidebar-mini .sidebar-item {
+    position: relative;
+  }
+
+  .admin-layout.is-sidebar-mini .sidebar-badge {
+    position: absolute;
+    top: 6px;
+    right: 6px;
+    min-width: 17px;
+    height: 17px;
+    padding: 0 4px;
+    font-size: 10px;
+  }
+}
+
+.sidebar-badge {
+  margin-left: auto;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: var(--primary);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 800;
+  align-items: center;
+  justify-content: center;
+  line-height: 1;
 }
 
 .sk-admin-row {

@@ -1575,7 +1575,9 @@ function renderNilaiQuizDetail(qid, parentLabel) {
     </div>
 
     ${
-      totalCount
+      !nilaiLoaded
+        ? `<div class="panel" style="display:flex;flex-direction:column;gap:8px">${typeof renderAdminSkeletonRows === "function" ? renderAdminSkeletonRows(5) : ""}</div>`
+        : totalCount
         ? `<div class="panel" style="padding:0;overflow:hidden">
             <div style="overflow-x:auto">
               <table style="width:100%;border-collapse:collapse">

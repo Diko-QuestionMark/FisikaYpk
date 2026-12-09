@@ -153,7 +153,9 @@ function tugas(id) {
         const visibleList = allTugas.filter(canSeeTugas);
 
         if (!visibleList.length) {
-            a.innerHTML = `<div class="empty">${isCloudSyncing ? 'Memuat daftar tugas...' : 'Belum ada tugas untuk saat ini.'}</div>`;
+            a.innerHTML = isCloudSyncing && typeof skeletonCards === 'function'
+                ? skeletonCards(3)
+                : `<div class="empty">Belum ada tugas untuk saat ini.</div>`;
             return;
         }
 
