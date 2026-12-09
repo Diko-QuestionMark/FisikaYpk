@@ -43,6 +43,28 @@ function bukaTugas(id, mode = "submissions") {
   draw();
 }
 
+function onTugasSiswaSearch(val) {
+  qTugasSiswaAdmin = val || "";
+  const kw = qTugasSiswaAdmin.toLowerCase().trim();
+  let subVisible = 0;
+  document.querySelectorAll("[data-tg-sub-search]").forEach((el) => {
+    const match = !kw || (el.getAttribute("data-tg-sub-search") || "").includes(kw);
+    el.style.display = match ? "" : "none";
+    if (match) subVisible++;
+  });
+  const subCountEl = document.getElementById("tg_sub_count");
+  if (subCountEl) subCountEl.textContent = String(subVisible);
+
+  let notVisible = 0;
+  document.querySelectorAll("[data-tg-not-search]").forEach((el) => {
+    const match = !kw || (el.getAttribute("data-tg-not-search") || "").includes(kw);
+    el.style.display = match ? "" : "none";
+    if (match) notVisible++;
+  });
+  const notCountEl = document.getElementById("tg_not_count");
+  if (notCountEl) notCountEl.textContent = String(notVisible);
+}
+
 function formatDeadline(val) {
   if (!val) return "Tanpa tenggat";
   const d = new Date(val);
@@ -229,13 +251,7 @@ function pTugas() {
     s.tugas_id === item.id && (!curTugasKls || String(s.kelas || "").toLowerCase() === String(curTugasKls).toLowerCase())
   );
 
-  const subsFiltered = subsInKelas.filter((s) => {
-    if (qTugasSiswaAdmin.trim()) {
-      const kw = qTugasSiswaAdmin.toLowerCase().trim();
-      if (!`${s.nama} ${s.kelas} ${s.email}`.toLowerCase().includes(kw)) return false;
-    }
-    return true;
-  });
+  const kw = qTugasSiswaAdmin.toLowerCase().trim();
 
   const kelasPool = curTugasKls
     ? [curTugasKls]
@@ -245,23 +261,26 @@ function pTugas() {
   const notSubmitted = [];
   kelasPool.forEach((k) => {
     ((D.kelas_siswa && D.kelas_siswa[k]) || []).forEach((nama) => {
-      if (qTugasSiswaAdmin.trim() && !`${nama} ${k}`.toLowerCase().includes(qTugasSiswaAdmin.toLowerCase().trim())) return;
       if (!submittedKeys.has(`${k.toLowerCase()}__${String(nama).toLowerCase()}`)) {
         notSubmitted.push({ kelas: k, nama });
       }
     });
   });
 
-  const subCards = subsFiltered.map((s) => {
+  let subVisibleCount = 0;
+  const subCards = subsInKelas.map((s) => {
     const files = Array.isArray(s.files) ? s.files : [];
     const safeSubId = esc(s.id).replace(/'/g, "\\'");
+    const searchStr = esc(`${s.nama} ${s.kelas} ${s.email}`).toLowerCase();
+    const match = !kw || searchStr.includes(kw);
+    if (match) subVisibleCount++;
     const tgl = s.submitted_at ? new Date(Number(s.submitted_at)).toLocaleString("id-ID", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "";
     const gradeBadge = (s.nilai !== null && s.nilai !== undefined)
       ? `<span class="badge" style="background:#dcfce7;color:#15803d;font-weight:700">Nilai: ${s.nilai}</span>`
       : `<span class="badge" style="background:#fef3c7;color:#b45309;font-weight:700">Belum dinilai</span>`;
 
     return `
-      <div onclick="openGradeTugasModal('${safeSubId}')" style="display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 14px;background:var(--bg);border:1px solid var(--border);border-radius:10px;cursor:pointer;transition:border-color 0.15s ease" onmouseover="this.style.borderColor='var(--primary)'" onmouseout="this.style.borderColor='var(--border)'">
+      <div data-tg-sub-search="${searchStr}" onclick="openGradeTugasModal('${safeSubId}')" style="${match ? "" : "display:none;"}display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 14px;background:var(--bg);border:1px solid var(--border);border-radius:10px;cursor:pointer;transition:border-color 0.15s ease" onmouseover="this.style.borderColor='var(--primary)'" onmouseout="this.style.borderColor='var(--border)'">
         <div style="min-width:0;flex:1">
           <b style="display:block;font-size:14px;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis" title="${esc(s.nama)}">${esc(s.nama)}</b>
           <div style="font-size:12px;color:var(--text-muted);margin-top:2px">${files.length} lampiran · ${esc(tgl)}</div>
@@ -269,6 +288,14 @@ function pTugas() {
         </div>
         <span style="font-size:13px;font-weight:700;color:var(--primary);white-space:nowrap;flex-shrink:0">Periksa →</span>
       </div>`;
+  }).join("");
+
+  let notVisibleCount = 0;
+  const notBadgesHtml = notSubmitted.map((x) => {
+    const searchStr = esc(`${x.nama} ${x.kelas}`).toLowerCase();
+    const match = !kw || searchStr.includes(kw);
+    if (match) notVisibleCount++;
+    return `<span data-tg-not-search="${searchStr}" class="badge" style="background:var(--bg);color:var(--text-muted);${match ? "" : "display:none"}">${esc(x.nama)} (${esc(x.kelas)})</span>`;
   }).join("");
 
   const totalSiswaKls = curTugasKls ? ((D.kelas_siswa && D.kelas_siswa[curTugasKls]) || []).length : 0;
@@ -295,24 +322,24 @@ function pTugas() {
     <div class="crud-header" style="margin-bottom:14px">
       <div class="crud-search-wrap">
         ${ICON_SEARCH}
-        <input type="text" class="crud-search-input" value="${esc(qTugasSiswaAdmin)}" placeholder="Cari nama siswa..." oninput="qTugasSiswaAdmin=this.value;draw()" />
+        <input type="text" class="crud-search-input" value="${esc(qTugasSiswaAdmin)}" placeholder="Cari nama siswa..." oninput="onTugasSiswaSearch(this.value)" />
       </div>
     </div>
 
     <details open style="background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:12px 16px;margin-bottom:14px">
-      <summary style="cursor:pointer;font-weight:700;font-size:14px;color:var(--text)">Sudah Mengumpulkan (${subsFiltered.length} siswa)</summary>
+      <summary style="cursor:pointer;font-weight:700;font-size:14px;color:var(--text)">Sudah Mengumpulkan (<span id="tg_sub_count">${subVisibleCount}</span> siswa)</summary>
       ${tugasSubLoading
         ? `<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:10px;margin-top:12px">${typeof renderAdminSkeletonRows === "function" ? renderAdminSkeletonRows(4) : ""}</div>`
-        : (subsFiltered.length
+        : (subsInKelas.length
             ? `<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:10px;margin-top:12px">${subCards}</div>`
             : `<div style="margin-top:12px;font-size:13.5px;color:var(--text-muted)">Belum ada siswa yang mengumpulkan tugas ini.</div>`)}
     </details>
 
     ${notSubmitted.length ? `
       <details style="background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:12px 16px">
-        <summary style="cursor:pointer;font-weight:700;font-size:14px;color:var(--text-muted)">Belum Mengumpulkan (${notSubmitted.length} siswa)</summary>
+        <summary style="cursor:pointer;font-weight:700;font-size:14px;color:var(--text-muted)">Belum Mengumpulkan (<span id="tg_not_count">${notVisibleCount}</span> siswa)</summary>
         <div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:12px">
-          ${notSubmitted.map((x) => `<span class="badge" style="background:var(--bg);color:var(--text-muted)">${esc(x.nama)} (${esc(x.kelas)})</span>`).join("")}
+          ${notBadgesHtml}
         </div>
       </details>
     ` : ""}
@@ -356,24 +383,25 @@ function openGradeTugasModal(subId) {
 
   const filesHtml = files.map((f, idx) => {
     const isPdf = f.format === "pdf" || /\.pdf(\?|$)/i.test(f.url) || f.resourceType === "raw";
+    const openUrl = f.viewUrl || f.url;
     if (isPdf) {
       return `
         <div style="border:1px solid var(--border);border-radius:10px;padding:10px;background:var(--bg)">
           <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px">
             <span style="font-size:13px;font-weight:700">📄 ${esc(f.name || `Dokumen ${idx + 1}.pdf`)}</span>
-            <a class="btn sm" href="${esc(f.url)}" target="_blank" rel="noopener">Buka PDF ↗</a>
+            <a class="btn sm" href="${esc(openUrl)}" target="_blank" rel="noopener">Buka PDF ↗</a>
           </div>
           <iframe src="${esc(f.url)}" style="width:100%;height:320px;border:1px solid var(--border);border-radius:8px;background:#fff"></iframe>
         </div>`;
     }
     return `
       <div style="border:1px solid var(--border);border-radius:10px;padding:8px;background:var(--bg)">
-        <a href="${esc(f.url)}" target="_blank" rel="noopener" title="Klik untuk perbesar di tab baru">
-          <img src="${esc(f.url)}" alt="${esc(f.name || "Foto tugas")}" style="width:100%;max-height:380px;object-fit:contain;border-radius:8px;display:block;background:#fff" />
+        <a href="${esc(openUrl)}" target="_blank" rel="noopener" title="Klik untuk perbesar di tab baru">
+          <img src="${esc(f.url)}" referrerpolicy="no-referrer" alt="${esc(f.name || "Foto tugas")}" style="width:100%;max-height:380px;object-fit:contain;border-radius:8px;display:block;background:#fff" />
         </a>
         <div style="display:flex;justify-content:space-between;align-items:center;margin-top:6px;font-size:12px;color:var(--text-muted)">
           <span>${esc(f.name || `Halaman ${idx + 1}`)}</span>
-          <a href="${esc(f.url)}" target="_blank" rel="noopener" style="color:var(--primary);font-weight:600">Buka ukuran penuh ↗</a>
+          <a href="${esc(openUrl)}" target="_blank" rel="noopener" style="color:var(--primary);font-weight:600">Buka ukuran penuh ↗</a>
         </div>
       </div>`;
   }).join("");

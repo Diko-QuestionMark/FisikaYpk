@@ -260,6 +260,9 @@ const StudentAuth = {
 
     logout() {
         this.set(null);
+        if (typeof TugasAPI !== 'undefined' && typeof TugasAPI.clearDriveCache === 'function') {
+            TugasAPI.clearDriveCache();
+        }
         if (typeof google !== 'undefined' && google.accounts && google.accounts.id) {
             try { google.accounts.id.disableAutoSelect(); } catch (e) {}
         }
@@ -674,7 +677,7 @@ function footer() {
     document.body.insertAdjacentHTML('beforeend', `<footer><div class="wrap" style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px"><span>© ${new Date().getFullYear()} ${esc(d.footer)}</span><span class="neon-cloud-badge" style="display:none"></span></div></footer>`);
     NeonDB.updateBadge();
 }
-/* Akses rahasia ke panel admin via triple-click logo sekolah */
+/* Akses rahasia ke panel admin via 5x klik logo sekolah */
 let _lc = 0, _lt;
 document.addEventListener('click', (e) => {
     const t = e.target;
@@ -690,10 +693,30 @@ document.addEventListener('click', (e) => {
     }
 });
 
-/* API Pengumpulan Tugas (Cloudinary Signed Upload + NeonDB) */
+/* API Pengumpulan Tugas (Google Drive Siswa ala EdLink + NeonDB, tetap kompatibel dengan arsip Cloudinary lama) */
 const TUGAS_PROXY_URL = '/.netlify/functions/tugas';
+const GDRIVE_SCOPE = 'https://www.googleapis.com/auth/drive.file';
+const GDRIVE_FOLDER_NAME = 'Tugas Fisika YPK';
 
 const TugasAPI = {
+    _driveToken: null,
+    _driveTokenExp: 0,
+    _driveTokenEmail: '',
+    _driveTokenPromise: null,
+    _driveFolderId: null,
+    _driveFolderEmail: '',
+    _driveFolderPromise: null,
+
+    clearDriveCache() {
+        this._driveToken = null;
+        this._driveTokenExp = 0;
+        this._driveTokenEmail = '';
+        this._driveTokenPromise = null;
+        this._driveFolderId = null;
+        this._driveFolderEmail = '';
+        this._driveFolderPromise = null;
+    },
+
     async call(payload) {
         const res = await fetch(TUGAS_PROXY_URL, {
             method: 'POST',
@@ -745,6 +768,104 @@ const TugasAPI = {
         });
     },
 
+    async getDriveAccessToken(emailHint = '') {
+        const normEmail = String(emailHint || '').trim().toLowerCase();
+        if (this._driveToken && this._driveTokenEmail === normEmail && Date.now() < this._driveTokenExp - 60000) {
+            return this._driveToken;
+        }
+        if (this._driveTokenEmail && this._driveTokenEmail !== normEmail) {
+            this.clearDriveCache();
+        }
+        if (this._driveTokenPromise) return this._driveTokenPromise;
+
+        this._driveTokenPromise = (async () => {
+            const clientId = typeof StudentAuth !== 'undefined' ? await StudentAuth.getClientId() : '';
+            if (!clientId) throw new Error('Google Client ID belum dikonfigurasi pada server.');
+            if (typeof google === 'undefined' || !google.accounts || !google.accounts.oauth2) {
+                throw new Error('Layanan Google belum siap. Muat ulang halaman lalu coba lagi.');
+            }
+            return await new Promise((resolve, reject) => {
+                const tokenClient = google.accounts.oauth2.initTokenClient({
+                    client_id: clientId,
+                    scope: GDRIVE_SCOPE,
+                    hint: normEmail || undefined,
+                    callback: (resp) => {
+                        if (resp && resp.access_token) {
+                            this._driveToken = resp.access_token;
+                            this._driveTokenEmail = normEmail;
+                            this._driveTokenExp = Date.now() + (Number(resp.expires_in) || 3500) * 1000;
+                            resolve(resp.access_token);
+                        } else {
+                            reject(new Error('Izin Google Drive gagal diperoleh. Silakan coba lagi.'));
+                        }
+                    },
+                    error_callback: (err) => {
+                        const t = err && err.type;
+                        if (t === 'popup_closed') {
+                            reject(new Error('Jendela izin Google Drive ditutup. Klik ulangi (↻) dan izinkan akses Drive.'));
+                        } else if (t === 'popup_failed_to_open') {
+                            reject(new Error('Pop-up Google Drive terblokir browser. Izinkan pop-up lalu klik ulangi (↻).'));
+                        } else {
+                            reject(new Error('Gagal meminta izin Google Drive.'));
+                        }
+                    }
+                });
+                tokenClient.requestAccessToken({ prompt: '' });
+            });
+        })().finally(() => {
+            this._driveTokenPromise = null;
+        });
+
+        return this._driveTokenPromise;
+    },
+
+    async ensureDriveFolder(accessToken, emailHint = '') {
+        const normEmail = String(emailHint || '').trim().toLowerCase();
+        if (this._driveFolderId && this._driveFolderEmail === normEmail) {
+            return this._driveFolderId;
+        }
+        if (this._driveFolderPromise) return this._driveFolderPromise;
+
+        this._driveFolderPromise = (async () => {
+            const q = `name='${GDRIVE_FOLDER_NAME.replace(/'/g, "\\'")}' and mimeType='application/vnd.google-apps.folder' and trashed=false`;
+            const searchRes = await fetch(
+                `https://www.googleapis.com/drive/v3/files?q=${encodeURIComponent(q)}&fields=files(id,name)&pageSize=1`,
+                { headers: { Authorization: `Bearer ${accessToken}` } }
+            );
+            if (searchRes.ok) {
+                const data = await searchRes.json().catch(() => ({}));
+                if (data.files && data.files.length && data.files[0].id) {
+                    this._driveFolderId = data.files[0].id;
+                    this._driveFolderEmail = normEmail;
+                    return this._driveFolderId;
+                }
+            }
+            const createRes = await fetch('https://www.googleapis.com/drive/v3/files?fields=id', {
+                method: 'POST',
+                headers: {
+                    Authorization: `Bearer ${accessToken}`,
+                    'Content-Type': 'application/json'
+                },
+                body: JSON.stringify({
+                    name: GDRIVE_FOLDER_NAME,
+                    mimeType: 'application/vnd.google-apps.folder'
+                })
+            });
+            if (!createRes.ok) return null;
+            const created = await createRes.json().catch(() => ({}));
+            if (created && created.id) {
+                this._driveFolderId = created.id;
+                this._driveFolderEmail = normEmail;
+                return this._driveFolderId;
+            }
+            return null;
+        })().finally(() => {
+            this._driveFolderPromise = null;
+        });
+
+        return this._driveFolderPromise;
+    },
+
     async uploadFile(tugasId, rawFile) {
         const s = typeof StudentAuth !== 'undefined' ? StudentAuth.get() : null;
         if (!s || !s.credential) throw new Error('Silakan masuk dengan akun Google terlebih dahulu.');
@@ -752,35 +873,78 @@ const TugasAPI = {
         const isPdf = rawFile.type === 'application/pdf' || /\.pdf$/i.test(rawFile.name || '');
         const isImg = String(rawFile.type || '').startsWith('image/');
         if (!isPdf && !isImg) throw new Error('Format file harus berupa foto (JPG/PNG) atau PDF.');
-        if (isPdf && rawFile.size > 9 * 1024 * 1024) {
-            throw new Error(`Ukuran PDF "${rawFile.name}" melebihi batas 9 MB.`);
+        if (isPdf && rawFile.size > 15 * 1024 * 1024) {
+            throw new Error(`Ukuran PDF "${rawFile.name}" melebihi batas 15 MB.`);
         }
 
         const fileToSend = isImg ? await this.compressImage(rawFile) : rawFile;
-        const sig = await this.call({ action: 'sign_upload', credential: s.credential, tugasId });
+        const accessToken = await this.getDriveAccessToken(s.email || '');
+        const folderId = await this.ensureDriveFolder(accessToken, s.email || '');
 
-        const fd = new FormData();
-        fd.append('file', fileToSend);
-        fd.append('api_key', sig.apiKey);
-        fd.append('timestamp', String(sig.timestamp));
-        fd.append('folder', sig.folder);
-        fd.append('signature', sig.signature);
+        const safeName = (fileToSend.name || rawFile.name || (isPdf ? 'tugas.pdf' : 'tugas.jpg')).slice(0, 120);
+        const metadata = {
+            name: safeName,
+            mimeType: fileToSend.type || (isPdf ? 'application/pdf' : 'image/jpeg'),
+            ...(folderId ? { parents: [folderId] } : {})
+        };
 
-        const upRes = await fetch(`https://api.cloudinary.com/v1_1/${encodeURIComponent(sig.cloudName)}/auto/upload`, {
-            method: 'POST',
-            body: fd
-        });
-        const upData = await upRes.json().catch(() => ({}));
-        if (!upRes.ok || !upData.secure_url) {
-            throw new Error((upData.error && upData.error.message) || 'Gagal mengunggah file ke Cloudinary.');
+        const boundary = 'fisika_ypk_' + Math.random().toString(36).slice(2);
+        const bodyBlob = new Blob([
+            `--${boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n`,
+            JSON.stringify(metadata),
+            `\r\n--${boundary}\r\nContent-Type: ${metadata.mimeType}\r\n\r\n`,
+            fileToSend,
+            `\r\n--${boundary}--`
+        ]);
+
+        const upRes = await fetch(
+            'https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id,name,mimeType,size',
+            {
+                method: 'POST',
+                headers: {
+                    Authorization: `Bearer ${accessToken}`,
+                    'Content-Type': `multipart/related; boundary=${boundary}`
+                },
+                body: bodyBlob
+            }
+        );
+
+        if (upRes.status === 401) {
+            this.clearDriveCache();
+            throw new Error('Sesi Google Drive kedaluwarsa. Klik ulangi (↻) untuk mengunggah ulang.');
         }
+
+        const upData = await upRes.json().catch(() => ({}));
+        if (!upRes.ok || !upData.id) {
+            throw new Error((upData.error && upData.error.message) || 'Gagal mengunggah file ke Google Drive.');
+        }
+
+        const fileId = upData.id;
+
+        // Buka izin baca agar guru dapat langsung memeriksa tanpa "Minta akses"
+        const permRes = await fetch(`https://www.googleapis.com/drive/v3/files/${encodeURIComponent(fileId)}/permissions`, {
+            method: 'POST',
+            headers: {
+                Authorization: `Bearer ${accessToken}`,
+                'Content-Type': 'application/json'
+            },
+            body: JSON.stringify({ role: 'reader', type: 'anyone' })
+        });
+        if (!permRes.ok) {
+            throw new Error('File terunggah, tetapi gagal mengatur izin baca Google Drive. Klik ulangi (↻).');
+        }
+
         return {
-            url: upData.secure_url,
-            publicId: upData.public_id || '',
-            resourceType: upData.resource_type || (isPdf ? 'raw' : 'image'),
-            format: upData.format || (isPdf ? 'pdf' : 'jpg'),
-            name: rawFile.name || 'Lampiran',
-            bytes: upData.bytes || fileToSend.size || 0
+            url: isPdf
+                ? `https://drive.google.com/file/d/${fileId}/preview`
+                : `https://drive.google.com/thumbnail?id=${fileId}&sz=w1600`,
+            viewUrl: `https://drive.google.com/file/d/${fileId}/view`,
+            publicId: fileId,
+            provider: 'gdrive',
+            resourceType: isPdf ? 'raw' : 'image',
+            format: isPdf ? 'pdf' : 'jpg',
+            name: rawFile.name || safeName,
+            bytes: Number(upData.size) || fileToSend.size || 0
         };
     },
 

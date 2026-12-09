@@ -1,4 +1,4 @@
-/* Netlify Function: Pengumpulan Tugas Siswa via Cloudinary (Signed Upload) & NeonDB */
+/* Netlify Function: Pengumpulan Tugas Siswa (Google Drive & Arsip Cloudinary) + NeonDB */
 const crypto = require('crypto');
 
 const jsonRes = (statusCode, data) => ({
@@ -103,11 +103,19 @@ function signCloudinaryParams(params, apiSecret) {
   return crypto.createHash('sha1').update(sorted + apiSecret).digest('hex');
 }
 
+function isCloudinaryFile(file) {
+  if (!file || !file.publicId) return false;
+  if (file.provider === 'gdrive') return false;
+  if (file.provider === 'cloudinary') return true;
+  return String(file.url || '').includes('cloudinary.com');
+}
+
 async function deleteCloudinaryAsset(file) {
+  if (!isCloudinaryFile(file)) return;
   const cloudName = process.env.CLOUDINARY_CLOUD_NAME;
   const apiKey = process.env.CLOUDINARY_API_KEY;
   const apiSecret = process.env.CLOUDINARY_API_SECRET;
-  if (!cloudName || !apiKey || !apiSecret || !file || !file.publicId) return;
+  if (!cloudName || !apiKey || !apiSecret) return;
 
   const resourceType = file.resourceType === 'raw' ? 'raw' : 'image';
   const timestamp = Math.floor(Date.now() / 1000);
@@ -146,6 +154,7 @@ exports.handler = async (event) => {
   try {
     await ensureTugasTable();
 
+    // Dipertahankan untuk kompatibilitas mundur jika ada klien lama yang masih tersimpan di cache
     if (action === 'sign_upload') {
       await verifyGoogleToken(body.credential);
       const cloudName = process.env.CLOUDINARY_CLOUD_NAME;
@@ -179,14 +188,22 @@ exports.handler = async (event) => {
       const files = rawFiles
         .filter((f) => f && f.url)
         .slice(0, 10)
-        .map((f) => ({
-          url: String(f.url),
-          publicId: String(f.publicId || ''),
-          resourceType: String(f.resourceType || 'image'),
-          format: String(f.format || ''),
-          name: String(f.name || 'Lampiran'),
-          bytes: Number(f.bytes || 0)
-        }));
+        .map((f) => {
+          const urlStr = String(f.url);
+          const provider = f.provider === 'gdrive' || urlStr.includes('drive.google.com')
+            ? 'gdrive'
+            : 'cloudinary';
+          return {
+            url: urlStr,
+            viewUrl: String(f.viewUrl || ''),
+            publicId: String(f.publicId || ''),
+            provider,
+            resourceType: String(f.resourceType || 'image'),
+            format: String(f.format || ''),
+            name: String(f.name || 'Lampiran'),
+            bytes: Number(f.bytes || 0)
+          };
+        });
       if (!files.length) {
         return jsonRes(400, { error: 'Minimal 1 file foto atau PDF harus diunggah.' });
       }
@@ -195,10 +212,13 @@ exports.handler = async (event) => {
       const id = `${tugasId}__${email}`;
       const now = Date.now();
 
-      const prevRows = await neonQuery('SELECT files FROM tugas_submissions WHERE id = $1 LIMIT 1;', [id]);
+      const prevRows = await neonQuery('SELECT files, nilai FROM tugas_submissions WHERE id = $1 LIMIT 1;', [id]);
+      if (prevRows.length && prevRows[0].nilai !== null && prevRows[0].nilai !== undefined) {
+        return jsonRes(403, { error: 'Tugas sudah dinilai guru dan tidak dapat diubah lagi.' });
+      }
       const prevFiles = (prevRows.length && Array.isArray(prevRows[0].files)) ? prevRows[0].files : [];
       const newIds = new Set(files.map((f) => f.publicId).filter(Boolean));
-      const removedFiles = prevFiles.filter((f) => f && f.publicId && !newIds.has(f.publicId));
+      const removedFiles = prevFiles.filter((f) => isCloudinaryFile(f) && !newIds.has(f.publicId));
 
       await neonQuery(
         `INSERT INTO tugas_submissions (id, tugas_id, email, kelas, nama, files, catatan_siswa, submitted_at)

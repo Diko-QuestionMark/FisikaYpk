@@ -10,6 +10,13 @@ let tugasPendingFiles = []; // File[] baru yang dipilih sebelum dikirim
 let tugasKeepFiles = [];    // File lama yang dipertahankan saat edit/kirim ulang
 let tugasEditResubmitId = null;
 
+function resetTugasUploadDraft() {
+    clearPendingTugasPreviews();
+    tugasPendingFiles = [];
+    tugasKeepFiles = [];
+    tugasEditResubmitId = null;
+}
+
 async function loadMyTugasSubmissions(force = false) {
     const st = typeof StudentAuth !== 'undefined' ? StudentAuth.getStudent() : null;
     const sess = typeof StudentAuth !== 'undefined' ? StudentAuth.get() : null;
@@ -150,6 +157,7 @@ function tugas(id) {
     const canSeeTugas = (t) => !t.kelas || t.kelas === 'Semua' || (typeof matchTugasKelas === 'function' ? matchTugasKelas(st.kelas, t.kelas) : t.kelas === st.kelas);
 
     if (!id) {
+        resetTugasUploadDraft();
         const visibleList = allTugas.filter(canSeeTugas);
 
         if (!visibleList.length) {
@@ -175,7 +183,7 @@ function tugas(id) {
                         statusBadge = `<span class="badge" style="background:#fee2e2;color:#b91c1c">Melewati tenggat</span>`;
                     }
                     return `
-                        <div class="card clickable" onclick="tugasPendingFiles=[];location.hash='#tugas/${esc(t.id)}'" style="gap:10px">
+                        <div class="card clickable" onclick="resetTugasUploadDraft();location.hash='#tugas/${esc(t.id)}'" style="gap:10px">
                             <div>${statusBadge}</div>
                             <h3 style="margin:0">${esc(t.judul)}</h3>
                             ${t.deskripsi ? `<p style="margin:0;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden">${esc(t.deskripsi)}</p>` : ''}
@@ -193,6 +201,11 @@ function tugas(id) {
     if (!t) {
         a.innerHTML = `<div class="empty">Tugas tidak ditemukan atau bukan untuk kelasmu. <a href="#tugas">Kembali ke daftar tugas</a></div>`;
         return;
+    }
+
+    // Pastikan draft file dari tugas lain tidak ikut terbawa saat pindah langsung via hash/URL
+    if (tugasEditResubmitId && tugasEditResubmitId !== t.id) {
+        resetTugasUploadDraft();
     }
 
     const sub = st ? myTugasSubsCache.find(s => s.tugas_id === t.id) : null;
@@ -225,17 +238,18 @@ function tugas(id) {
                 <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:8px">
                     ${subFiles.map((f, idx) => {
                         const isPdf = f.format === 'pdf' || /\.pdf(\?|$)/i.test(f.url || '') || f.resourceType === 'raw';
+                        const openUrl = f.viewUrl || f.url;
                         if (isPdf) {
                             const fname = f.name || `Dokumen ${idx + 1}.pdf`;
                             return `
-                                <a href="${esc(f.url)}" target="_blank" rel="noopener" title="${esc(fname)}" style="display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;height:110px;padding:10px;box-sizing:border-box;background:var(--surface);border:1px solid var(--border);border-radius:9px;text-decoration:none;color:var(--text)">
+                                <a href="${esc(openUrl)}" target="_blank" rel="noopener" title="${esc(fname)}" style="display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;height:110px;padding:10px;box-sizing:border-box;background:var(--surface);border:1px solid var(--border);border-radius:9px;text-decoration:none;color:var(--text)">
                                     <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="#dc2626" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><text x="12" y="16.5" text-anchor="middle" font-size="6.2" font-weight="800" fill="#dc2626" stroke="none" font-family="system-ui, sans-serif">PDF</text></svg>
                                     <span style="width:100%;font-size:11.5px;font-weight:600;color:var(--text-muted);text-align:center;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(fname)}</span>
                                 </a>`;
                         }
                         return `
-                            <a href="${esc(f.url)}" target="_blank" rel="noopener" title="Klik untuk perbesar" style="display:block;background:var(--surface);border:1px solid var(--border);border-radius:9px;overflow:hidden">
-                                <img src="${esc(f.url)}" alt="Lampiran ${idx + 1}" style="width:100%;height:110px;object-fit:cover;display:block">
+                            <a href="${esc(openUrl)}" target="_blank" rel="noopener" title="Klik untuk perbesar" style="display:block;background:var(--surface);border:1px solid var(--border);border-radius:9px;overflow:hidden">
+                                <img src="${esc(f.url)}" referrerpolicy="no-referrer" alt="Lampiran ${idx + 1}" style="width:100%;height:110px;object-fit:cover;display:block">
                             </a>`;
                     }).join('')}
                 </div>` : ''}
@@ -250,8 +264,9 @@ function tugas(id) {
             <div style="margin-top:16px;border-top:1px solid var(--border);padding-top:16px">
                 <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px">
                     <b style="font-size:15px">${sub ? 'Ganti / Kirim Ulang Jawaban' : 'Upload Jawaban'}</b>
-                    ${sub ? `<button type="button" class="btn sm ghost" onclick="tugasEditResubmitId=null;tugasPendingFiles=[];tugasKeepFiles=[];tugas('${esc(t.id).replace(/'/g, "\\'")}')">Batal</button>` : ''}
+                    ${sub ? `<button type="button" class="btn sm ghost" onclick="resetTugasUploadDraft();tugas('${esc(t.id).replace(/'/g, "\\'")}')">Batal</button>` : ''}
                 </div>
+                <div style="font-size:12.5px;color:var(--text-muted);margin-bottom:10px">File tugas akan tersimpan otomatis di folder <b>Tugas Fisika YPK</b> pada Google Drive milikmu.</div>
                 <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px">
                     <label class="btn sm ghost" style="cursor:pointer;margin:0">
                         📷 Ambil Foto
@@ -394,7 +409,7 @@ function renderTugasPendingList() {
         const isPdf = f.format === 'pdf' || /\.pdf(\?|$)/i.test(f.url || '') || f.resourceType === 'raw';
         const thumb = isPdf
             ? `<span style="width:36px;height:36px;border-radius:7px;background:var(--surface);border:1px solid var(--border);display:inline-flex;align-items:center;justify-content:center;flex-shrink:0">📄</span>`
-            : `<img src="${esc(f.url)}" alt="" style="width:36px;height:36px;border-radius:7px;object-fit:cover;border:1px solid var(--border);flex-shrink:0;background:#fff" />`;
+            : `<img src="${esc(f.url)}" referrerpolicy="no-referrer" alt="" style="width:36px;height:36px;border-radius:7px;object-fit:cover;border:1px solid var(--border);flex-shrink:0;background:#fff" />`;
         return `
             <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:7px 10px;background:var(--bg);border:1px solid var(--border);border-radius:10px;font-size:13.5px">
                 <div style="display:flex;align-items:center;gap:10px;min-width:0;flex:1">
@@ -538,10 +553,7 @@ async function submitTugasSiswa(tugasId) {
             myTugasSubsCache = myTugasSubsCache.filter(s => s.tugas_id !== tugasId);
             myTugasSubsCache.unshift(saved.submission);
         }
-        clearPendingTugasPreviews();
-        tugasPendingFiles = [];
-        tugasKeepFiles = [];
-        tugasEditResubmitId = null;
+        resetTugasUploadDraft();
         if (typeof updateTugasBadge === 'function') updateTugasBadge();
         tugas(tugasId);
         showTugasSuccessFeedback(tObj ? tObj.judul : '', uploaded.length);
@@ -555,6 +567,7 @@ if (typeof StudentAuth !== 'undefined') {
     StudentAuth.onChange(() => {
         myTugasSubsLoaded = false;
         myTugasSubsCache = [];
+        resetTugasUploadDraft();
         if (typeof updateTugasBadge === 'function') updateTugasBadge();
         if (typeof loadMyTugasSubmissions === 'function') loadMyTugasSubmissions(false);
         const h = location.hash || '#home';
