@@ -4243,16 +4243,22 @@ body.exam-focus .student-nav-auth {
 
 @media (max-width: 640px) {
   .student-nav-name {
-    display: none;
+    display: inline-block;
+    max-width: 115px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 12.5px;
   }
 
   .student-nav-chip {
-    padding: 3px;
+    padding: 3px 10px 3px 4px;
+    gap: 6px;
   }
 
   .student-nav-avatar {
-    width: 28px;
-    height: 28px;
+    width: 26px;
+    height: 26px;
   }
 
   .student-nav-btn {

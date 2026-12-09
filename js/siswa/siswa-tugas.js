@@ -245,21 +245,21 @@ function tugas(id) {
         : isResubmitting ? `
             <div style="margin-top:16px;border-top:1px solid var(--border);padding-top:16px">
                 <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px">
-                    <b style="font-size:15px">${sub ? 'Ganti / Kirim Ulang Jawaban' : 'Upload Jawaban (Foto / PDF)'}</b>
+                    <b style="font-size:15px">${sub ? 'Ganti / Kirim Ulang Jawaban' : 'Upload Jawaban'}</b>
                     ${sub ? `<button type="button" class="btn sm ghost" onclick="tugasEditResubmitId=null;tugasPendingFiles=[];tugasKeepFiles=[];tugas('${esc(t.id).replace(/'/g, "\\'")}')">Batal</button>` : ''}
                 </div>
                 <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px">
                     <label class="btn sm" style="cursor:pointer;margin:0">
                         📷 Ambil Foto
-                        <input type="file" accept="image/*" capture="environment" style="display:none" onchange="addTugasFiles(this.files);this.value=''" />
+                        <input type="file" accept="image/*" capture="environment" style="display:none" onchange="addTugasFiles(this.files,'${esc(t.id).replace(/'/g, "\\'")}');this.value=''" />
                     </label>
                     <label class="btn sm ghost" style="cursor:pointer;margin:0">
                         📎 Pilih Foto / PDF
-                        <input type="file" accept="image/*,application/pdf" multiple style="display:none" onchange="addTugasFiles(this.files);this.value=''" />
+                        <input type="file" accept="image/*,application/pdf" multiple style="display:none" onchange="addTugasFiles(this.files,'${esc(t.id).replace(/'/g, "\\'")}');this.value=''" />
                     </label>
                 </div>
                 <div id="tg_pending_list" style="display:flex;flex-direction:column;gap:8px;margin-bottom:12px"></div>
-                <textarea id="tg_siswa_note" placeholder="Catatan tambahan untuk guru (opsional)..." style="min-height:76px;margin-bottom:12px">${sub && sub.catatan_siswa ? esc(sub.catatan_siswa) : ''}</textarea>
+                <textarea id="tg_siswa_note" placeholder="Catatan tambahan untuk guru" style="min-height:76px;margin-bottom:12px">${sub && sub.catatan_siswa ? esc(sub.catatan_siswa) : ''}</textarea>
                 <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap">
                     <span id="tg_upload_status" style="font-size:13px;color:var(--text-muted)">Maks. 5 file (foto atau PDF).</span>
                     <button type="button" class="btn" id="tg_submit_btn" onclick="submitTugasSiswa('${esc(t.id).replace(/'/g, "\\'")}')">Kirim Tugas</button>
@@ -275,9 +275,6 @@ function tugas(id) {
 
     a.innerHTML = `
         <div class="content-wrapper" style="max-width:740px;margin:0 auto">
-            <div class="read-topbar">
-                <a class="back" href="#tugas" onclick="tugasPendingFiles=[];tugasKeepFiles=[];tugasEditResubmitId=null">← Daftar Tugas</a>
-            </div>
             <div class="qbox">
                 <div style="font-size:13px;color:var(--text-muted);margin-bottom:8px">⏰ Tenggat: ${esc(formatTugasDeadline(t.deadline))}</div>
                 <h1 style="margin:0 0 10px;font-size:22px;line-height:1.3">${esc(t.judul)}</h1>
@@ -289,19 +286,66 @@ function tugas(id) {
     if (st && !isGraded) renderTugasPendingList();
 }
 
+function clearPendingTugasPreviews() {
+    tugasPendingFiles.forEach(item => {
+        if (item && item.previewUrl) {
+            try { URL.revokeObjectURL(item.previewUrl); } catch (e) {}
+        }
+        if (item) item.cancelled = true;
+    });
+}
+
 function startResubmitTugas(tugasId) {
     const sub = myTugasSubsCache.find(s => s.tugas_id === tugasId);
     tugasKeepFiles = sub && Array.isArray(sub.files) ? [...sub.files] : [];
+    clearPendingTugasPreviews();
     tugasPendingFiles = [];
     tugasEditResubmitId = tugasId;
     tugas(tugasId);
 }
 
-function addTugasFiles(fileList) {
+function startTugasBgUpload(item, tugasId) {
+    item.status = 'uploading';
+    item.error = '';
+    item.promise = TugasAPI.uploadFile(tugasId, item.file)
+        .then(res => {
+            if (item.cancelled) return null;
+            item.status = 'done';
+            item.uploaded = res;
+            renderTugasPendingList();
+            return res;
+        })
+        .catch(err => {
+            if (item.cancelled) return null;
+            item.status = 'error';
+            item.error = (err && err.message) || 'Gagal mengunggah';
+            renderTugasPendingList();
+            throw err;
+        });
+}
+
+function addTugasFiles(fileList, tugasId) {
     if (!fileList || !fileList.length) return;
+    const tid = tugasId || (location.hash.split('/')[1] || '');
     Array.from(fileList).forEach(f => {
         if (tugasKeepFiles.length + tugasPendingFiles.length >= 5) return;
-        tugasPendingFiles.push(f);
+        const isPdf = f.type === 'application/pdf' || /\.pdf$/i.test(f.name || '');
+        const item = {
+            id: 'up_' + Math.random().toString(36).slice(2, 9),
+            tugasId: tid,
+            file: f,
+            name: f.name || 'Lampiran',
+            size: f.size || 0,
+            isPdf,
+            previewUrl: isPdf ? '' : URL.createObjectURL(f),
+            status: 'uploading',
+            uploaded: null,
+            error: '',
+            promise: null,
+            cancelled: false
+        };
+        tugasPendingFiles.push(item);
+        startTugasBgUpload(item, tid);
     });
     renderTugasPendingList();
 }
@@ -312,13 +356,32 @@ function removeTugasKeepFile(idx) {
 }
 
 function removeTugasPendingFile(idx) {
-    tugasPendingFiles.splice(idx, 1);
+    const [removed] = tugasPendingFiles.splice(idx, 1);
+    if (removed) {
+        removed.cancelled = true;
+        if (removed.previewUrl) {
+            try { URL.revokeObjectURL(removed.previewUrl); } catch (e) {}
+        }
+    }
+    renderTugasPendingList();
+}
+
+function retryPendingTugasFile(idx) {
+    const item = tugasPendingFiles[idx];
+    if (!item || item.status === 'uploading') return;
+    startTugasBgUpload(item, item.tugasId || (location.hash.split('/')[1] || ''));
     renderTugasPendingList();
 }
 
 function renderTugasPendingList() {
     const el = document.getElementById('tg_pending_list');
     if (!el) return;
+    if (!document.getElementById('tg_spin_style')) {
+        const st = document.createElement('style');
+        st.id = 'tg_spin_style';
+        st.textContent = `@keyframes tgSpin{to{transform:rotate(360deg)}}`;
+        document.head.appendChild(st);
+    }
     if (!tugasKeepFiles.length && !tugasPendingFiles.length) {
         el.innerHTML = '';
         return;
@@ -332,25 +395,41 @@ function renderTugasPendingList() {
             <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:7px 10px;background:var(--bg);border:1px solid var(--border);border-radius:10px;font-size:13.5px">
                 <div style="display:flex;align-items:center;gap:10px;min-width:0;flex:1">
                     ${thumb}
-                    <span style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(f.name || `Lampiran ${idx + 1}`)} <span style="color:var(--primary);font-size:12px">(terunggah)</span></span>
+                    <span style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(f.name || `Lampiran ${idx + 1}`)}</span>
                 </div>
                 <button type="button" onclick="removeTugasKeepFile(${idx})" style="border:0;background:transparent;color:var(--danger);font-weight:700;cursor:pointer;font-size:16px;padding:0 4px" title="Hapus">✕</button>
             </div>`;
     }).join('');
-    const newHtml = tugasPendingFiles.map((f, idx) => {
-        const kb = Math.max(1, Math.round((f.size || 0) / 1024));
+    const newHtml = tugasPendingFiles.map((item, idx) => {
+        const kb = Math.max(1, Math.round((item.size || 0) / 1024));
         const sizeLabel = kb >= 1024 ? `${(kb / 1024).toFixed(1)} MB` : `${kb} KB`;
-        const isPdf = f.type === 'application/pdf' || /\.pdf$/i.test(f.name || '');
-        const thumb = isPdf
-            ? `<span style="width:36px;height:36px;border-radius:7px;background:var(--surface);border:1px solid var(--border);display:inline-flex;align-items:center;justify-content:center;flex-shrink:0">📄</span>`
-            : `<img src="${URL.createObjectURL(f)}" onload="URL.revokeObjectURL(this.src)" alt="" style="width:36px;height:36px;border-radius:7px;object-fit:cover;border:1px solid var(--border);flex-shrink:0;background:#fff" />`;
+        const isUploading = item.status === 'uploading';
+        const isDone = item.status === 'done';
+        const isError = item.status === 'error';
+
+        const baseThumb = item.isPdf
+            ? `<span style="width:36px;height:36px;border-radius:7px;background:var(--surface);border:1px solid var(--border);display:inline-flex;align-items:center;justify-content:center;${isUploading ? 'opacity:0.4' : ''}">📄</span>`
+            : `<img src="${esc(item.previewUrl)}" alt="" style="width:36px;height:36px;border-radius:7px;object-fit:cover;border:1px solid var(--border);background:#fff;display:block;${isUploading ? 'opacity:0.4' : ''}" />`;
+
+        const overlay = isUploading
+            ? `<span style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center"><span style="width:16px;height:16px;border:2.2px solid rgba(14,165,233,0.25);border-top-color:var(--primary);border-radius:50%;animation:tgSpin 0.7s linear infinite"></span></span>`
+            : isDone
+                ? `<span style="position:absolute;right:-4px;bottom:-4px;width:15px;height:15px;border-radius:50%;background:var(--success,#16a34a);color:#fff;font-size:9.5px;font-weight:800;display:flex;align-items:center;justify-content:center;border:1.5px solid var(--bg)">✓</span>`
+                : '';
+
+        const thumbWrap = `<span style="position:relative;display:inline-flex;width:36px;height:36px;flex-shrink:0">${baseThumb}${overlay}</span>`;
+        const rowBorder = isError ? '#fca5a5' : 'var(--border)';
+
         return `
-            <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:7px 10px;background:var(--bg);border:1px solid var(--border);border-radius:10px;font-size:13.5px">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:7px 10px;background:var(--bg);border:1px solid ${rowBorder};border-radius:10px;font-size:13.5px" ${isError ? `title="${esc(item.error)}"` : ''}>
                 <div style="display:flex;align-items:center;gap:10px;min-width:0;flex:1">
-                    ${thumb}
-                    <span style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(f.name)} <span style="color:var(--text-muted)">(${sizeLabel})</span></span>
+                    ${thumbWrap}
+                    <span style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(item.name)} <span style="color:var(--text-muted)">(${sizeLabel})</span></span>
                 </div>
-                <button type="button" onclick="removeTugasPendingFile(${idx})" style="border:0;background:transparent;color:var(--danger);font-weight:700;cursor:pointer;font-size:16px;padding:0 4px" title="Hapus">✕</button>
+                <div style="display:inline-flex;align-items:center;gap:4px;flex-shrink:0">
+                    ${isError ? `<button type="button" onclick="retryPendingTugasFile(${idx})" style="border:0;background:transparent;color:var(--primary);font-weight:800;cursor:pointer;font-size:15px;padding:0 4px" title="Ulangi unggah">↻</button>` : ''}
+                    <button type="button" onclick="removeTugasPendingFile(${idx})" style="border:0;background:transparent;color:var(--danger);font-weight:700;cursor:pointer;font-size:16px;padding:0 4px" title="Hapus">✕</button>
+                </div>
             </div>`;
     }).join('');
     el.innerHTML = keepHtml + newHtml;
@@ -372,13 +451,22 @@ async function submitTugasSiswa(tugasId) {
     const noteEl = document.getElementById('tg_siswa_note');
     const note = noteEl ? noteEl.value.trim() : '';
 
-    if (btn) { btn.disabled = true; btn.textContent = 'Mengunggah...'; }
+    if (btn) { btn.disabled = true; btn.textContent = 'Mengirim...'; }
     try {
         const uploaded = [...tugasKeepFiles];
         for (let i = 0; i < tugasPendingFiles.length; i++) {
-            if (statusEl) statusEl.textContent = `Mengunggah file ${i + 1} dari ${tugasPendingFiles.length}...`;
-            const res = await TugasAPI.uploadFile(tugasId, tugasPendingFiles[i]);
-            uploaded.push(res);
+            const item = tugasPendingFiles[i];
+            if (item.status === 'done' && item.uploaded) {
+                uploaded.push(item.uploaded);
+            } else if (item.status === 'uploading' && item.promise) {
+                const res = await item.promise;
+                if (res) uploaded.push(res);
+            } else {
+                startTugasBgUpload(item, tugasId);
+                renderTugasPendingList();
+                const res = await item.promise;
+                if (res) uploaded.push(res);
+            }
         }
         if (statusEl) statusEl.textContent = 'Menyimpan pengumpulan...';
         const saved = await TugasAPI.submit(tugasId, uploaded, note);
@@ -386,6 +474,7 @@ async function submitTugasSiswa(tugasId) {
             myTugasSubsCache = myTugasSubsCache.filter(s => s.tugas_id !== tugasId);
             myTugasSubsCache.unshift(saved.submission);
         }
+        clearPendingTugasPreviews();
         tugasPendingFiles = [];
         tugasKeepFiles = [];
         tugasEditResubmitId = null;
