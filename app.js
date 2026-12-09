@@ -768,54 +768,77 @@ const TugasAPI = {
         });
     },
 
-    async getDriveAccessToken(emailHint = '') {
+    hasValidDriveToken(emailHint = '') {
         const normEmail = String(emailHint || '').trim().toLowerCase();
-        if (this._driveToken && this._driveTokenEmail === normEmail && Date.now() < this._driveTokenExp - 60000) {
-            return this._driveToken;
+        return Boolean(
+            this._driveToken &&
+            (!normEmail || this._driveTokenEmail === normEmail) &&
+            Date.now() < this._driveTokenExp - 60000
+        );
+    },
+
+    preloadDriveClientId() {
+        if (typeof StudentAuth !== 'undefined' && !StudentAuth._clientId) {
+            StudentAuth.getClientId().catch(() => {});
+        }
+    },
+
+    getDriveAccessToken(emailHint = '') {
+        const normEmail = String(emailHint || '').trim().toLowerCase();
+        if (this.hasValidDriveToken(normEmail)) {
+            return Promise.resolve(this._driveToken);
         }
         if (this._driveTokenEmail && this._driveTokenEmail !== normEmail) {
             this.clearDriveCache();
         }
         if (this._driveTokenPromise) return this._driveTokenPromise;
 
-        this._driveTokenPromise = (async () => {
-            const clientId = typeof StudentAuth !== 'undefined' ? await StudentAuth.getClientId() : '';
-            if (!clientId) throw new Error('Google Client ID belum dikonfigurasi pada server.');
-            if (typeof google === 'undefined' || !google.accounts || !google.accounts.oauth2) {
-                throw new Error('Layanan Google belum siap. Muat ulang halaman lalu coba lagi.');
+        const openPopupSync = (clientId) => new Promise((resolve, reject) => {
+            if (!clientId) {
+                reject(new Error('Google Client ID belum dikonfigurasi pada server.'));
+                return;
             }
-            return await new Promise((resolve, reject) => {
-                const tokenClient = google.accounts.oauth2.initTokenClient({
-                    client_id: clientId,
-                    scope: GDRIVE_SCOPE,
-                    hint: normEmail || undefined,
-                    callback: (resp) => {
-                        if (resp && resp.access_token) {
-                            this._driveToken = resp.access_token;
-                            this._driveTokenEmail = normEmail;
-                            this._driveTokenExp = Date.now() + (Number(resp.expires_in) || 3500) * 1000;
-                            resolve(resp.access_token);
-                        } else {
-                            reject(new Error('Izin Google Drive gagal diperoleh. Silakan coba lagi.'));
-                        }
-                    },
-                    error_callback: (err) => {
-                        const t = err && err.type;
-                        if (t === 'popup_closed') {
-                            reject(new Error('Jendela izin Google Drive ditutup. Klik ulangi (↻) dan izinkan akses Drive.'));
-                        } else if (t === 'popup_failed_to_open') {
-                            reject(new Error('Pop-up Google Drive terblokir browser. Izinkan pop-up lalu klik ulangi (↻).'));
-                        } else {
-                            reject(new Error('Gagal meminta izin Google Drive.'));
-                        }
+            if (typeof google === 'undefined' || !google.accounts || !google.accounts.oauth2) {
+                reject(new Error('Layanan Google belum siap. Muat ulang halaman lalu coba lagi.'));
+                return;
+            }
+            const tokenClient = google.accounts.oauth2.initTokenClient({
+                client_id: clientId,
+                scope: GDRIVE_SCOPE,
+                hint: normEmail || undefined,
+                callback: (resp) => {
+                    if (resp && resp.access_token) {
+                        this._driveToken = resp.access_token;
+                        this._driveTokenEmail = normEmail;
+                        this._driveTokenExp = Date.now() + (Number(resp.expires_in) || 3500) * 1000;
+                        resolve(resp.access_token);
+                    } else {
+                        reject(new Error('Izin Google Drive gagal diperoleh. Silakan coba lagi.'));
                     }
-                });
-                tokenClient.requestAccessToken({ prompt: '' });
+                },
+                error_callback: (err) => {
+                    const t = err && err.type;
+                    if (t === 'popup_closed') {
+                        reject(new Error('Jendela izin Google Drive ditutup. Klik tombol kirim/ulangi lalu izinkan akses Drive.'));
+                    } else if (t === 'popup_failed_to_open') {
+                        reject(new Error('Pop-up Google Drive terblokir browser. Izinkan pop-up di bilah alamat lalu coba lagi.'));
+                    } else {
+                        reject(new Error('Gagal meminta izin Google Drive.'));
+                    }
+                }
             });
-        })().finally(() => {
-            this._driveTokenPromise = null;
+            // Panggil sinkron agar tidak diblokir pop-up blocker browser
+            tokenClient.requestAccessToken({ prompt: '' });
         });
 
+        const cachedClientId = (typeof StudentAuth !== 'undefined' && StudentAuth._clientId) ? StudentAuth._clientId : '';
+        const p = cachedClientId
+            ? openPopupSync(cachedClientId)
+            : (typeof StudentAuth !== 'undefined' ? StudentAuth.getClientId() : Promise.resolve('')).then(openPopupSync);
+
+        this._driveTokenPromise = p.finally(() => {
+            this._driveTokenPromise = null;
+        });
         return this._driveTokenPromise;
     },
 
@@ -866,7 +889,7 @@ const TugasAPI = {
         return this._driveFolderPromise;
     },
 
-    async uploadFile(tugasId, rawFile) {
+    async uploadFile(tugasId, rawFile, prefetchedToken = '') {
         const s = typeof StudentAuth !== 'undefined' ? StudentAuth.get() : null;
         if (!s || !s.credential) throw new Error('Silakan masuk dengan akun Google terlebih dahulu.');
 
@@ -877,8 +900,9 @@ const TugasAPI = {
             throw new Error(`Ukuran PDF "${rawFile.name}" melebihi batas 15 MB.`);
         }
 
+        // Ambil token Drive SEBELUM kompresi agar user gesture tidak hangus
+        const accessToken = prefetchedToken || await this.getDriveAccessToken(s.email || '');
         const fileToSend = isImg ? await this.compressImage(rawFile) : rawFile;
-        const accessToken = await this.getDriveAccessToken(s.email || '');
         const folderId = await this.ensureDriveFolder(accessToken, s.email || '');
 
         const safeName = (fileToSend.name || rawFile.name || (isPdf ? 'tugas.pdf' : 'tugas.jpg')).slice(0, 120);

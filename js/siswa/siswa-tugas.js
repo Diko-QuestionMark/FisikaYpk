@@ -150,6 +150,9 @@ function tugas(id) {
     }
 
     const stEmail = (st && st.email) || (session && session.email) || '';
+    if (typeof TugasAPI !== 'undefined' && typeof TugasAPI.preloadDriveClientId === 'function') {
+        TugasAPI.preloadDriveClientId();
+    }
     if (stEmail && (!myTugasSubsLoaded || myTugasSubsEmail !== stEmail) && !myTugasSubsLoading) {
         setTimeout(() => loadMyTugasSubmissions(false), 0);
     }
@@ -266,7 +269,6 @@ function tugas(id) {
                     <b style="font-size:15px">${sub ? 'Ganti / Kirim Ulang Jawaban' : 'Upload Jawaban'}</b>
                     ${sub ? `<button type="button" class="btn sm ghost" onclick="resetTugasUploadDraft();tugas('${esc(t.id).replace(/'/g, "\\'")}')">Batal</button>` : ''}
                 </div>
-                <div style="font-size:12.5px;color:var(--text-muted);margin-bottom:10px">File tugas akan tersimpan otomatis di folder <b>Tugas Fisika YPK</b> pada Google Drive milikmu.</div>
                 <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px">
                     <label class="btn sm ghost" style="cursor:pointer;margin:0">
                         📷 Ambil Foto
@@ -323,14 +325,54 @@ function startResubmitTugas(tugasId) {
     tugas(tugasId);
 }
 
-function startTugasBgUpload(item, tugasId) {
+function getCurrentStudentEmail() {
+    const st = typeof StudentAuth !== 'undefined' ? StudentAuth.getStudent() : null;
+    const sess = typeof StudentAuth !== 'undefined' ? StudentAuth.get() : null;
+    return (st && st.email) || (sess && sess.email) || '';
+}
+
+function updateDriveBannerUI() {
+    const banner = document.getElementById('tg_drive_banner');
+    if (!banner || typeof TugasAPI === 'undefined') return;
+    const connected = TugasAPI.hasValidDriveToken(getCurrentStudentEmail());
+    if (connected) {
+        banner.innerHTML = '<span>✅ Google Drive terhubung · File disimpan ke folder <b>Tugas Fisika YPK</b>.</span>';
+    }
+}
+
+function connectGoogleDriveForTugas(tugasId) {
+    const btn = document.getElementById('tg_connect_drive_btn');
+    const statusEl = document.getElementById('tg_upload_status');
+    const email = getCurrentStudentEmail();
+    if (btn) { btn.disabled = true; btn.textContent = 'Menghubungkan...'; }
+    if (statusEl) statusEl.textContent = '';
+    // Dipanggil sinkron langsung dari klik tombol agar pop-up tidak pernah diblokir browser
+    TugasAPI.getDriveAccessToken(email)
+        .then(token => {
+            updateDriveBannerUI();
+            const tid = tugasId || (location.hash.split('/')[1] || '');
+            tugasPendingFiles.forEach(item => {
+                if (item.status === 'ready' || item.status === 'error') {
+                    startTugasBgUpload(item, item.tugasId || tid, token);
+                }
+            });
+            renderTugasPendingList();
+        })
+        .catch(err => {
+            if (statusEl) statusEl.textContent = (err && err.message) || 'Gagal menghubungkan Google Drive.';
+            if (btn) { btn.disabled = false; btn.textContent = '🔗 Hubungkan Drive'; }
+        });
+}
+
+function startTugasBgUpload(item, tugasId, prefetchedToken = '') {
     item.status = 'uploading';
     item.error = '';
-    item.promise = TugasAPI.uploadFile(tugasId, item.file)
+    item.promise = TugasAPI.uploadFile(tugasId, item.file, prefetchedToken)
         .then(res => {
             if (item.cancelled) return null;
             item.status = 'done';
             item.uploaded = res;
+            updateDriveBannerUI();
             renderTugasPendingList();
             return res;
         })
@@ -346,6 +388,7 @@ function startTugasBgUpload(item, tugasId) {
 function addTugasFiles(fileList, tugasId) {
     if (!fileList || !fileList.length) return;
     const tid = tugasId || (location.hash.split('/')[1] || '');
+    const hasToken = typeof TugasAPI !== 'undefined' && TugasAPI.hasValidDriveToken(getCurrentStudentEmail());
     Array.from(fileList).forEach(f => {
         if (tugasKeepFiles.length + tugasPendingFiles.length >= 10) return;
         const isPdf = f.type === 'application/pdf' || /\.pdf$/i.test(f.name || '');
@@ -357,14 +400,17 @@ function addTugasFiles(fileList, tugasId) {
             size: f.size || 0,
             isPdf,
             previewUrl: isPdf ? '' : URL.createObjectURL(f),
-            status: 'uploading',
+            status: hasToken ? 'uploading' : 'ready',
             uploaded: null,
             error: '',
             promise: null,
             cancelled: false
         };
         tugasPendingFiles.push(item);
-        startTugasBgUpload(item, tid);
+        // Hanya upload otomatis di background jika token Drive sudah ada (menghindari pop-up terblokir saat onchange)
+        if (hasToken) {
+            startTugasBgUpload(item, tid);
+        }
     });
     renderTugasPendingList();
 }
@@ -388,7 +434,25 @@ function removeTugasPendingFile(idx) {
 function retryPendingTugasFile(idx) {
     const item = tugasPendingFiles[idx];
     if (!item || item.status === 'uploading') return;
-    startTugasBgUpload(item, item.tugasId || (location.hash.split('/')[1] || ''));
+    const tid = item.tugasId || (location.hash.split('/')[1] || '');
+    const email = getCurrentStudentEmail();
+    if (!TugasAPI.hasValidDriveToken(email)) {
+        item.status = 'uploading';
+        item.error = '';
+        renderTugasPendingList();
+        TugasAPI.getDriveAccessToken(email)
+            .then(token => {
+                updateDriveBannerUI();
+                startTugasBgUpload(item, tid, token);
+            })
+            .catch(err => {
+                item.status = 'error';
+                item.error = (err && err.message) || 'Gagal mengunggah';
+                renderTugasPendingList();
+            });
+        return;
+    }
+    startTugasBgUpload(item, tid);
     renderTugasPendingList();
 }
 
@@ -425,6 +489,7 @@ function renderTugasPendingList() {
         const isUploading = item.status === 'uploading';
         const isDone = item.status === 'done';
         const isError = item.status === 'error';
+        const isReady = item.status === 'ready';
 
         const baseThumb = item.isPdf
             ? `<span style="width:36px;height:36px;border-radius:7px;background:var(--surface);border:1px solid var(--border);display:inline-flex;align-items:center;justify-content:center;${isUploading ? 'opacity:0.4' : ''}">📄</span>`
@@ -446,6 +511,7 @@ function renderTugasPendingList() {
                     <div style="min-width:0;flex:1">
                         <div style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(item.name)} <span style="color:var(--text-muted)">(${sizeLabel})</span></div>
                         ${isError ? `<div style="font-size:11.5px;color:#b91c1c;margin-top:1px">${esc(item.error)}</div>` : ''}
+                        ${isReady ? `<div style="font-size:11.5px;color:var(--text-muted);margin-top:1px">Siap diunggah saat klik Kirim Tugas</div>` : ''}
                     </div>
                 </div>
                 <div style="display:inline-flex;align-items:center;gap:4px;flex-shrink:0">
@@ -528,8 +594,16 @@ async function submitTugasSiswa(tugasId) {
     const noteEl = document.getElementById('tg_siswa_note');
     const note = noteEl ? noteEl.value.trim() : '';
 
+    const needsUpload = tugasPendingFiles.some(item => item.status !== 'done' || !item.uploaded);
+    // Panggil getDriveAccessToken secara SINKRON sebelum await apa pun agar pop-up tidak diblokir browser
+    const tokenPromise = needsUpload ? TugasAPI.getDriveAccessToken(getCurrentStudentEmail()) : Promise.resolve('');
+
     if (btn) { btn.disabled = true; btn.textContent = 'Mengirim...'; }
     try {
+        const driveToken = await tokenPromise;
+        if (driveToken) updateDriveBannerUI();
+        if (statusEl && needsUpload) statusEl.textContent = 'Mengunggah ke Google Drive...';
+
         const uploaded = [...tugasKeepFiles];
         for (let i = 0; i < tugasPendingFiles.length; i++) {
             const item = tugasPendingFiles[i];
@@ -540,7 +614,7 @@ async function submitTugasSiswa(tugasId) {
                 if (!res) throw new Error(item.error || 'Gagal mengunggah file.');
                 uploaded.push(res);
             } else {
-                startTugasBgUpload(item, tugasId);
+                startTugasBgUpload(item, tugasId, driveToken);
                 renderTugasPendingList();
                 const res = await item.promise;
                 if (!res) throw new Error(item.error || 'Gagal mengunggah file.');
