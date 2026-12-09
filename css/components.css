@@ -1792,7 +1792,7 @@
 
   .absen-layout {
 
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
 
     grid-template-areas: "form" "sidebar" "list";
 
@@ -1800,7 +1800,9 @@
 
   }
 
-  .absen-sidebar { position: static; width: 100%; }
+  .absen-form-section,
+  .absen-list-section,
+  .absen-sidebar { position: static; width: 100%; min-width: 0; max-width: 100%; }
 
   .absen-stat-grid { grid-template-columns: repeat(4, 1fr); }
 
@@ -1810,6 +1812,9 @@
 
 
 
+.admin-filter-btn { display: none; }
+.admin-filter-group { display: contents; }
+
 @media (max-width: 640px) {
 
   .btn { padding: 8px 16px; font-size: 14px; }
@@ -1818,40 +1823,81 @@
 
   .breadcrumb { font-size: 12px; margin-bottom: 10px; }
 
-  .crud-header,
-
   .qe-title-row,
 
   .qe-main-actions { flex-direction: column; align-items: stretch; }
 
-  .crud-header { margin-bottom: 14px; gap: 10px; }
+  .crud-header { flex-direction: row; flex-wrap: wrap; align-items: center; margin-bottom: 14px; gap: 8px; }
 
-  .crud-search-wrap { max-width: 100%; min-width: 0; }
+  .crud-header > div { gap: 8px !important; }
+
+  .crud-search-wrap { flex: 1 1 140px !important; max-width: 100%; min-width: 140px; }
+
+  .crud-header .row { flex-wrap: wrap; width: 100%; }
+  .crud-header .row > button { flex: 1 1 0; justify-content: center; white-space: nowrap; }
 
   .crud-search-input { height: 38px; padding: 0 12px 0 36px; font-size: 13.5px; }
 
-  .crud-header select,
+  .crud-header select { flex: 1 1 0; min-width: 0; height: 38px; padding: 0 10px !important; font-size: 13px !important; }
+
   .crud-header .btn { height: 38px; }
 
   .crud-search-icon { left: 11px; }
 
-  .crud-btn-add { height: 38px; justify-content: center; padding: 0 16px; font-size: 13.5px; }
+  .crud-btn-add { flex: 0 0 auto; height: 38px; justify-content: center; padding: 0 12px; font-size: 13px; border-radius: 10px; }
+
+  .crud-header.has-mobile-filter { flex-direction: row; flex-wrap: wrap; align-items: center; gap: 8px; }
+  .crud-header.has-mobile-filter .crud-header-main { display: contents !important; }
+  .crud-header.has-mobile-filter .crud-search-wrap { flex: 1 1 0 !important; min-width: 0; order: 1; }
+  .crud-header.has-mobile-filter .admin-filter-btn {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 38px;
+    height: 38px;
+    border-radius: 10px;
+    border: 1.5px solid var(--border);
+    background: var(--surface);
+    color: var(--text-muted);
+    cursor: pointer;
+    flex-shrink: 0;
+    order: 2;
+  }
+  .crud-header.has-mobile-filter .admin-filter-btn.is-open { border-color: var(--primary); color: var(--primary); background: var(--primary-soft); }
+  .crud-header.has-mobile-filter .admin-filter-btn.is-active::after {
+    content: "";
+    position: absolute;
+    top: 6px;
+    right: 6px;
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--primary);
+  }
+  .crud-header.has-mobile-filter .crud-btn-add { flex: 0 0 auto; order: 3; height: 38px; padding: 0 12px; font-size: 13px; border-radius: 10px; }
+  .crud-header.has-mobile-filter .admin-filter-group { display: none; flex: 1 1 100%; order: 4; gap: 8px; }
+  .crud-header.has-mobile-filter.is-filters-open .admin-filter-group { display: flex; }
+
+  .breadcrumb:has(> :only-child) { display: none; }
 
   .crud-card-list { gap: 10px; }
 
-  .crud-card { flex-direction: column; align-items: flex-start; padding: 13px 14px; gap: 10px; border-radius: 12px; }
+  .crud-card { flex-direction: row; align-items: center; padding: 12px 10px 12px 14px; gap: 10px; border-radius: 12px; }
 
   .crud-card.has-thumb { flex-direction: row; align-items: stretch; padding: 0; gap: 0; min-height: 76px; }
 
   .crud-thumb { width: 72px; border-radius: 11px 0 0 11px; }
 
-  .crud-card-main { flex-direction: column; align-items: flex-start; padding: 12px 14px; gap: 10px; }
+  .crud-card-main { flex-direction: row; align-items: center; padding: 12px 10px 12px 14px; gap: 8px; }
+
+  .crud-card-left { flex: 1; min-width: 0; }
 
   .crud-card-title { font-size: 14.5px; }
 
   .crud-card-sub { font-size: 12.5px; }
 
-  .crud-actions { width: 100%; justify-content: flex-end; gap: 8px; }
+  .crud-actions { width: auto; flex-shrink: 0; justify-content: flex-end; gap: 6px; }
 
   .crud-btn-icon { width: 34px; height: 34px; }
 

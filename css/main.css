@@ -2,8 +2,8 @@
    MAIN.CSS — Entry Point (urutan import penting)
    ===================================================== */
 
-@import url("./base.css?v=66");
-@import url("./components.css?v=66");
-@import url("./siswa.css?v=66");
-@import url("./admin.css?v=66");
-@import url("./editor.css?v=66");
+@import url("./base.css?v=72");
+@import url("./components.css?v=72");
+@import url("./siswa.css?v=72");
+@import url("./admin.css?v=72");
+@import url("./editor.css?v=72");

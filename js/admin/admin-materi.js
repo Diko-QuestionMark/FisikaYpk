@@ -219,19 +219,22 @@ function pMateri() {
             { label: TOPIK_MAP[filterTopikMateri] || filterTopikMateri }
           ])
       }
-      <div class="crud-header">
-        <div style="display:flex;align-items:center;gap:12px;flex:1;flex-wrap:wrap">
+      <div class="crud-header has-mobile-filter">
+        <div class="crud-header-main" style="display:flex;align-items:center;gap:12px;flex:1;flex-wrap:wrap">
           <div class="crud-search-wrap">
             ${ICON_SEARCH}
             <input type="text" class="crud-search-input" placeholder="Cari materi fisika..." oninput="onCrudSearch(this.value)" />
           </div>
-          <select onchange="filterTopikMateri=this.value;draw()" style="width:auto;padding:10px 14px;border-radius:12px;font-size:13.5px;font-weight:600;background:#fff;border:1.5px solid #e2e8f0;cursor:pointer">
-            <option value="Semua" ${filterTopikMateri === "Semua" ? "selected" : ""}>Semua Topik</option>
-            ${TOPIK_LIST.map((t) => `<option value="${esc(t.id)}" ${filterTopikMateri === t.id ? "selected" : ""}>${esc(t.label)}</option>`).join("")}
-          </select>
-          <select onchange="filterKelasMateri=this.value;draw()" style="width:auto;padding:10px 14px;border-radius:12px;font-size:13.5px;font-weight:600;background:#fff;border:1.5px solid #e2e8f0;cursor:pointer">
-            ${KELAS_LEVEL_LIST.map((k) => `<option value="${esc(k.id)}" ${filterKelasMateri === k.id ? "selected" : ""}>${esc(k.label)}</option>`).join("")}
-          </select>
+          <button type="button" class="admin-filter-btn${filterTopikMateri !== "Semua" || filterKelasMateri !== "semua" ? " is-active" : ""}" onclick="toggleAdminFilterTray(this)" title="Filter topik &amp; kelas" aria-label="Filter">${ICON_FILTER}</button>
+          <div class="admin-filter-group">
+            <select onchange="filterTopikMateri=this.value;draw()" style="width:auto;padding:10px 14px;border-radius:12px;font-size:13.5px;font-weight:600;background:#fff;border:1.5px solid #e2e8f0;cursor:pointer">
+              <option value="Semua" ${filterTopikMateri === "Semua" ? "selected" : ""}>Semua Topik</option>
+              ${TOPIK_LIST.map((t) => `<option value="${esc(t.id)}" ${filterTopikMateri === t.id ? "selected" : ""}>${esc(t.label)}</option>`).join("")}
+            </select>
+            <select onchange="filterKelasMateri=this.value;draw()" style="width:auto;padding:10px 14px;border-radius:12px;font-size:13.5px;font-weight:600;background:#fff;border:1.5px solid #e2e8f0;cursor:pointer">
+              ${KELAS_LEVEL_LIST.map((k) => `<option value="${esc(k.id)}" ${filterKelasMateri === k.id ? "selected" : ""}>${esc(k.label)}</option>`).join("")}
+            </select>
+          </div>
         </div>
         <button class="crud-btn-add" onclick="edit='new';draw()">${ICON_PLUS} Tambah</button>
       </div>

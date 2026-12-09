@@ -183,9 +183,14 @@ function pAbsen() {
             </div>
           </div>
           <div class="crud-actions" onclick="event.stopPropagation()">
-            <button type="button" class="btn sm ghost" onclick="expExcel('${x.id}')" style="display:inline-flex;align-items:center;gap:6px;font-weight:600;padding:8px 14px;border-radius:10px;font-size:13px" title="Unduh Rekap Excel">📥 Unduh Excel</button>
-            <button type="button" class="crud-btn-icon" onclick="openPertemuan(${no})" title="Buka / Ubah">${ICON_EDIT}</button>
-            <button type="button" class="crud-btn-icon del" onclick="del('absen','${x.id}')" title="Hapus">${ICON_TRASH}</button>
+            <div class="crud-menu-wrap">
+              <button type="button" class="crud-menu-btn" onclick="toggleCrudMenu(this,event)" title="Aksi" aria-label="Menu aksi">${ICON_MORE}</button>
+              <div class="crud-menu-pop">
+                <button type="button" class="crud-menu-item" onclick="closeCrudMenus();expExcel('${x.id}')">📥 Unduh Excel</button>
+                <button type="button" class="crud-menu-item" onclick="closeCrudMenus();openPertemuan(${no})">✏️ Ubah</button>
+                <button type="button" class="crud-menu-item danger" onclick="closeCrudMenus();del('absen','${x.id}')">🗑️ Hapus</button>
+              </div>
+            </div>
           </div>
         </div>`;
     }).join("");
@@ -358,8 +363,8 @@ function pAbsen() {
                 ? A.siswa
                     .map(
                       (s, idx) => `
-              <div class="item" style="padding:10px 12px;gap:12px;background:var(--bg);border-radius:var(--radius-sm);border-bottom:none">
-                <div style="flex:1;min-width:180px;display:flex;align-items:center;gap:10px">
+              <div class="item" style="padding:10px 12px;gap:10px;background:var(--bg);border-radius:var(--radius-sm);border-bottom:none;flex-wrap:wrap">
+                <div style="flex:1 1 180px;min-width:0;display:flex;align-items:center;gap:10px">
                   <span style="font-size:13px;color:var(--text-muted);font-weight:700;width:24px;text-align:right">${idx + 1}.</span>
                   <span style="font-weight:700;font-size:14px;color:var(--text)">${esc(s.nama)}</span>
                 </div>
@@ -369,7 +374,7 @@ function pAbsen() {
                   <button type="button" class="status-btn i ${s.status === "Izin" ? "active" : ""}" onclick="setSiswaStatus(${idx}, 'Izin')">I</button>
                   <button type="button" class="status-btn a ${s.status === "Alpa" ? "active" : ""}" onclick="setSiswaStatus(${idx}, 'Alpa')">A</button>
                 </div>
-                <div style="width:200px">
+                <div style="flex:1 1 160px;min-width:140px;max-width:100%">
                   <input data-idx="${idx}" data-field="catatan" value="${esc(s.catatan || "")}" placeholder="Catatan" style="padding:6px 10px;font-size:13px;background:var(--surface)">
                 </div>
               </div>`,
