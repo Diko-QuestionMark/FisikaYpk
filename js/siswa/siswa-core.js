@@ -1090,7 +1090,56 @@
         } catch (e) {}
     }
 
-    function buildTieredBadge(icon, title, val, tiers, unit, actionFn) {
+    function renderBadgeMedalSvg(key, level) {
+        const uid = `m_${key}_${level}`;
+        const palettes = [
+            { bg1: '#e2e8f0', bg2: '#cbd5e1', rim: '#94a3b8', fg: '#64748b', accent: '#94a3b8' }, // 0: Terkunci
+            { bg1: '#fed7aa', bg2: '#c2410c', rim: '#9a3412', fg: '#fff7ed', accent: '#fdba74' }, // 1: Perunggu
+            { bg1: '#f8fafc', bg2: '#64748b', rim: '#475569', fg: '#ffffff', accent: '#e2e8f0' }, // 2: Perak
+            { bg1: '#fef08a', bg2: '#d97706', rim: '#b45309', fg: '#ffffff', accent: '#fde047' }, // 3: Emas
+            { bg1: '#67e8f9', bg2: '#4f46e5', rim: '#0284c7', fg: '#ffffff', accent: '#a5f3fc' }  // 4: Berlian
+        ];
+        const p = palettes[level] || palettes[0];
+
+        const glyphs = {
+            materi: `<path d="M16 19.5c2.2-1.2 4.8-1.2 8 0v13c-3.2-1.1-5.8-1.1-8 0z" fill="none" stroke="${p.fg}" stroke-width="2" stroke-linejoin="round"/><path d="M32 19.5c-2.2-1.2-4.8-1.2-8 0v13c3.2-1.1 5.8-1.1 8 0z" fill="none" stroke="${p.fg}" stroke-width="2" stroke-linejoin="round"/>`,
+            quiz: `<circle cx="24" cy="25" r="8.5" fill="none" stroke="${p.fg}" stroke-width="2" opacity="0.85"/><circle cx="24" cy="25" r="4" fill="none" stroke="${p.fg}" stroke-width="2"/><path d="M25.5 16l-3.5 8h4l-2 7" fill="none" stroke="${p.fg}" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/>`,
+            perfect: `<path d="M15 29l2-9 4.5 4L24 18l2.5 6L31 20l2 9z" fill="${p.fg}" opacity="0.92"/><rect x="16" y="30.5" width="16" height="2.4" rx="1.2" fill="${p.fg}"/>`,
+            exam: `<path d="M14 23l10-4.8L34 23l-10 4.8z" fill="none" stroke="${p.fg}" stroke-width="2" stroke-linejoin="round"/><path d="M18.5 25.5v4.5c0 1.8 2.5 3.2 5.5 3.2s5.5-1.4 5.5-3.2v-4.5" fill="none" stroke="${p.fg}" stroke-width="2" stroke-linecap="round"/><path d="M33 23.5v6" stroke="${p.fg}" stroke-width="2" stroke-linecap="round"/>`,
+            tugas: `<path d="M16 25.5l16-7.5-4.5 15.5-4.2-4.8-4.3 2.8v-4.8z" fill="none" stroke="${p.fg}" stroke-width="2" stroke-linejoin="round"/><path d="M23 28.7l9-10.7" stroke="${p.fg}" stroke-width="1.8" stroke-linecap="round"/>`,
+            gemilang: `<path d="M24 15.5l2.3 6.2 6.2 2.3-6.2 2.3-2.3 6.2-2.3-6.2-6.2-2.3 6.2-2.3z" fill="${p.fg}"/><circle cx="31.5" cy="18" r="1.4" fill="${p.accent}"/><circle cx="17" cy="30.5" r="1.2" fill="${p.accent}"/>`
+        };
+
+        const ribbonHtml = level >= 3
+            ? `<path d="M17 38l-3 7 5-2 3 3 2-6z" fill="${p.rim}" opacity="0.9"/><path d="M31 38l3 7-5-2-3 3-2-6z" fill="${p.rim}" opacity="0.9"/>`
+            : '';
+
+        const crownGem = level === 4
+            ? `<polygon points="24,3 28,7.5 24,11 20,7.5" fill="#e0f2fe" stroke="${p.rim}" stroke-width="1.2"/>`
+            : '';
+
+        const lockBadge = level === 0
+            ? `<g transform="translate(31,31)"><circle cx="7" cy="7" r="7" fill="#fff" stroke="#cbd5e1" stroke-width="1.2"/><rect x="4" y="6.5" width="6" height="4.5" rx="1" fill="#64748b"/><path d="M5.2 6.5V5.2a1.8 1.8 0 0 1 3.6 0v1.3" fill="none" stroke="#64748b" stroke-width="1.3"/></g>`
+            : '';
+
+        return `
+            <svg class="prof-medal-svg tier-${level}" viewBox="0 0 48 48" width="48" height="48" aria-hidden="true">
+                <defs>
+                    <linearGradient id="${uid}_grad" x1="0%" y1="0%" x2="100%" y2="100%">
+                        <stop offset="0%" stop-color="${p.bg1}"/>
+                        <stop offset="100%" stop-color="${p.bg2}"/>
+                    </linearGradient>
+                </defs>
+                ${ribbonHtml}
+                <polygon points="24,6 40,14 40,29 24,42 8,29 8,14" fill="url(#${uid}_grad)" stroke="${p.rim}" stroke-width="${level === 0 ? '1.6' : '2'}" ${level === 0 ? 'stroke-dasharray="3 2"' : ''}/>
+                <polygon points="24,9.5 36.5,16 36.5,27.5 24,38 11.5,27.5 11.5,16" fill="none" stroke="${p.fg}" stroke-width="1" opacity="${level === 0 ? '0.35' : '0.45'}"/>
+                <g transform="translate(0, -2.5)">${glyphs[key] || glyphs.gemilang}</g>
+                ${crownGem}
+                ${lockBadge}
+            </svg>`;
+    }
+
+    function buildTieredBadge(key, title, val, tiers, unit, actionFn) {
         let level = 0;
         for (let i = tiers.length - 1; i >= 0; i--) {
             if (val >= tiers[i]) {
@@ -1117,7 +1166,7 @@
         return `
             <div class="prof-badge tier-${level}">
                 <div class="prof-badge-top">
-                    <span class="prof-badge-icon">${icon}</span>
+                    <span class="prof-badge-medal">${renderBadgeMedalSvg(key, level)}</span>
                     <div style="min-width:0;flex:1">
                         <div class="prof-badge-title">${title}</div>
                         <div class="prof-badge-tier">${tierLabels[level]}</div>
@@ -1181,12 +1230,12 @@
         const tugasHighCount = tugasList.filter(s => s.nilai !== null && s.nilai !== undefined && Number(s.nilai) >= 85).length;
 
         const badgeSpecs = [
-            { icon: '📖', title: 'Pembaca Materi', val: readCount, tiers: [2, 5, 10, 15], unit: 'materi', action: n => `Baca ${n} materi` },
-            { icon: '🎯', title: 'Penakluk Quiz', val: listQuiz.length, tiers: [2, 5, 10, 15], unit: 'quiz', action: n => `Selesaikan ${n} quiz` },
-            { icon: '💯', title: 'Nilai Sempurna', val: perfectCount, tiers: [1, 3, 6, 10], unit: 'skor 100', action: n => `Raih skor 100 di ${n} quiz` },
-            { icon: '🎓', title: 'Pejuang Ujian', val: examDone.size, tiers: [1, 2, 4, 6], unit: 'ujian', action: n => `Ikuti ${n} ujian` },
-            { icon: '📥', title: 'Pengumpul Tugas', val: tugasCount, tiers: [1, 4, 8, 12], unit: 'tugas', action: n => `Kumpulkan ${n} tugas` },
-            { icon: '🌟', title: 'Tugas Gemilang', val: tugasHighCount, tiers: [1, 3, 6, 10], unit: 'nilai ≥ 85', action: n => `Raih nilai ≥ 85 di ${n} tugas` }
+            { key: 'materi', title: 'Pembaca Materi', val: readCount, tiers: [2, 5, 10, 15], unit: 'materi', action: n => `Baca ${n} materi` },
+            { key: 'quiz', title: 'Penakluk Quiz', val: listQuiz.length, tiers: [2, 5, 10, 15], unit: 'quiz', action: n => `Selesaikan ${n} quiz` },
+            { key: 'perfect', title: 'Nilai Sempurna', val: perfectCount, tiers: [1, 3, 6, 10], unit: 'skor 100', action: n => `Raih skor 100 di ${n} quiz` },
+            { key: 'exam', title: 'Pejuang Ujian', val: examDone.size, tiers: [1, 2, 4, 6], unit: 'ujian', action: n => `Ikuti ${n} ujian` },
+            { key: 'tugas', title: 'Pengumpul Tugas', val: tugasCount, tiers: [1, 4, 8, 12], unit: 'tugas', action: n => `Kumpulkan ${n} tugas` },
+            { key: 'gemilang', title: 'Tugas Gemilang', val: tugasHighCount, tiers: [1, 3, 6, 10], unit: 'nilai ≥ 85', action: n => `Raih nilai ≥ 85 di ${n} tugas` }
         ];
 
         const sortedBadges = [...badgeSpecs].sort((a, b) => {
@@ -1195,8 +1244,8 @@
             if (lb !== la) return lb - la;
             return (b.val / b.tiers[0]) - (a.val / a.tiers[0]);
         });
-        const shownBadges = profShowAllBadges ? badgeSpecs : sortedBadges.slice(0, 2);
-        const badgesHtml = shownBadges.map(b => buildTieredBadge(b.icon, b.title, b.val, b.tiers, b.unit, b.action)).join('');
+        const shownBadges = profShowAllBadges ? sortedBadges : sortedBadges.slice(0, 2);
+        const badgesHtml = shownBadges.map(b => buildTieredBadge(b.key, b.title, b.val, b.tiers, b.unit, b.action)).join('');
 
         const historyItems = [
             ...listQuiz.map(x => ({
@@ -1239,7 +1288,7 @@
 
             <div class="prof-section">
                 <div class="prof-section-head">
-                    <h3>🏅 Lencana Pencapaian</h3>
+                    <h3>Lencana Pencapaian</h3>
                     <button type="button" class="prof-link-btn" onclick="profShowAllBadges=!profShowAllBadges;renderProfilStatsArea(profResultsCache||[],profTugasCache||[])">${profShowAllBadges ? 'Ringkas' : `Lihat semua (${badgeSpecs.length}) →`}</button>
                 </div>
                 <div class="prof-badges prof-badges-2">
@@ -1249,7 +1298,7 @@
 
             <div class="prof-section">
                 <div class="prof-section-head">
-                    <h3>📝 Riwayat Pengerjaan</h3>
+                    <h3>Riwayat Pengerjaan</h3>
                     ${historyItems.length > 3 ? `<button type="button" class="prof-link-btn" onclick="profShowAllHistory=!profShowAllHistory;renderProfilStatsArea(profResultsCache||[],profTugasCache||[])">${profShowAllHistory ? 'Ringkas' : `Lihat semua (${historyItems.length}) →`}</button>` : ''}
                 </div>
                 ${historyItems.length ? `
@@ -1293,6 +1342,12 @@
                         <div style="min-width:0">
                             <h1 class="prof-name">${esc(st.nama)}</h1>
                             <div class="prof-meta">${esc(klsLabel)} · ${esc(st.email)}</div>
+                        </div>
+                    </div>
+                    <div class="prof-hero-menu-wrap">
+                        <button type="button" class="prof-hero-menu-btn" id="prof_hero_menu_btn" aria-label="Opsi akun" title="Opsi akun">⋮</button>
+                        <div class="prof-hero-menu-pop" id="prof_hero_menu_pop" hidden>
+                            <button type="button" class="prof-hero-menu-item danger" id="prof_hero_logout_btn">Keluar Akun</button>
                         </div>
                     </div>
                 </div>
@@ -1347,15 +1402,35 @@
 
                 <div class="prof-section">
                     <div class="prof-section-head">
-                        <h3>📝 Catatan Belajar Pribadi</h3>
+                        <h3>Catatan Belajar Pribadi</h3>
                         <span id="prof_note_status" class="prof-note-status"></span>
                     </div>
                     <textarea id="prof_note_input" class="prof-notes" rows="4" placeholder="Tulis rumus penting, ringkasan, atau target belajarmu di sini...">${esc(savedNote)}</textarea>
                 </div>
 
-                <button type="button" class="btn ghost" style="width:100%;justify-content:center;color:var(--danger);border-color:#fecaca;background:var(--surface)" onclick="confirmStudentLogout(()=>location.hash='#home')">Keluar Akun</button>
             </div>
         `;
+
+        const menuBtn = document.getElementById('prof_hero_menu_btn');
+        const menuPop = document.getElementById('prof_hero_menu_pop');
+        const menuLogout = document.getElementById('prof_hero_logout_btn');
+        if (menuBtn && menuPop) {
+            menuBtn.onclick = (e) => {
+                e.stopPropagation();
+                menuPop.hidden = !menuPop.hidden;
+            };
+            document.addEventListener('click', (ev) => {
+                if (!menuPop.hidden && !menuPop.contains(ev.target) && ev.target !== menuBtn) {
+                    menuPop.hidden = true;
+                }
+            });
+        }
+        if (menuLogout) {
+            menuLogout.onclick = () => {
+                if (menuPop) menuPop.hidden = true;
+                confirmStudentLogout(() => { location.hash = '#home'; });
+            };
+        }
 
         const noteEl = document.getElementById('prof_note_input');
         const noteStatus = document.getElementById('prof_note_status');

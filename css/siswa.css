@@ -4017,8 +4017,8 @@ body.exam-focus .student-nav-auth {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 16px;
-  flex-wrap: wrap;
+  gap: 12px;
+  flex-wrap: nowrap;
 }
 
 .prof-hero-left {
@@ -4026,6 +4026,71 @@ body.exam-focus .student-nav-auth {
   align-items: center;
   gap: 16px;
   min-width: 0;
+  flex: 1;
+}
+
+.prof-hero-menu-wrap {
+  position: relative;
+  flex-shrink: 0;
+}
+
+.prof-hero-menu-btn {
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 20px;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+
+.prof-hero-menu-btn:hover {
+  background: var(--bg);
+  color: var(--text);
+}
+
+.prof-hero-menu-pop {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  min-width: 150px;
+  padding: 6px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  box-shadow: 0 10px 26px rgba(15, 23, 42, 0.14);
+  z-index: 40;
+}
+
+.prof-hero-menu-pop[hidden] {
+  display: none;
+}
+
+.prof-hero-menu-item {
+  width: 100%;
+  border: 0;
+  background: transparent;
+  padding: 9px 12px;
+  border-radius: 8px;
+  font: inherit;
+  font-size: 13.5px;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+
+.prof-hero-menu-item.danger {
+  color: var(--danger);
+}
+
+.prof-hero-menu-item:hover {
+  background: var(--bg);
 }
 
 .prof-avatar {
@@ -4328,6 +4393,62 @@ body.exam-focus .student-nav-auth {
 
 .prof-badge.tier-0 {
   opacity: 0.65;
+}
+
+
+.prof-badge-medal {
+  width: 48px;
+  height: 48px;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+}
+
+.prof-medal-svg {
+  width: 48px;
+  height: 48px;
+  display: block;
+  filter: drop-shadow(0 2px 5px rgba(15, 23, 42, 0.14));
+}
+
+.prof-badge.tier-0 .prof-medal-svg {
+  filter: none;
+  opacity: 0.72;
+}
+
+.prof-badge.tier-3 .prof-medal-svg {
+  filter: drop-shadow(0 3px 8px rgba(217, 119, 6, 0.28));
+}
+
+.prof-badge.tier-4 {
+  position: relative;
+  overflow: hidden;
+  background: linear-gradient(135deg, #f0f9ff 0%, #eef2ff 100%);
+  border-color: #7dd3fc;
+}
+
+.prof-badge.tier-4 .prof-medal-svg {
+  filter: drop-shadow(0 3px 10px rgba(14, 165, 233, 0.35));
+}
+
+.prof-badge.tier-4::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: -75%;
+  width: 50%;
+  height: 100%;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.55), transparent);
+  transform: skewX(-20deg);
+  animation: profDiamondShimmer 4s infinite;
+  pointer-events: none;
+}
+
+@keyframes profDiamondShimmer {
+  0%, 65% { left: -75%; }
+  100% { left: 135%; }
 }
 
 .prof-badge.tier-0 .prof-badge-icon {
