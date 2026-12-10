@@ -397,7 +397,7 @@ function pQuiz() {
                 </div>
                 <input id="quiz_gambar_sampul" value="${esc(Q.gambar || "")}" placeholder="Tempel link gambar atau klik Unggah..." style="flex:1;min-width:180px;height:44px;box-sizing:border-box;display:${String(Q.gambar || "").startsWith("data:") ? "none" : "block"}" oninput="refreshQuizSampulUI()">
                 <label class="btn sm ghost" style="margin:0;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:6px;height:44px;box-sizing:border-box;padding:0 14px">
-                  📁 Unggah
+                  <span id="quiz_lbl_unggah_sampul">📁 Unggah</span>
                   <input type="file" id="quiz_file_sampul" accept="image/*" hidden onchange="handleQuizGambarUpload(this)">
                 </label>
                 <button type="button" id="quiz_btn_hapus_sampul" class="btn sm ghost" onclick="hapusQuizGambarSampul()" title="Hapus gambar sampul" style="color:var(--danger);height:44px;box-sizing:border-box;padding:0 14px;align-items:center;justify-content:center;display:${Q.gambar ? "inline-flex" : "none"}">Hapus</button>
@@ -1149,26 +1149,37 @@ function setKunciJawaban(soalIdx, kunciIdx) {
   draw();
 }
 
-function handleQuizGambarUpload(input) {
+async function handleQuizGambarUpload(input) {
   const file = input.files && input.files[0];
   if (!file) return;
-  if (file.size > 500 * 1024) {
-    if (typeof toast === "function") toast("Ukuran gambar melebihi batas 500 KB");
-    alert("Ukuran gambar melebihi batas 500 KB. Silakan pilih gambar yang lebih kecil (maksimal 500 KB).");
-    input.value = "";
-    return;
+  const label = input.closest("label");
+  const lblSpan = document.getElementById("quiz_lbl_unggah_sampul");
+  if (label) {
+    label.style.pointerEvents = "none";
+    label.style.opacity = "0.7";
   }
-  const reader = new FileReader();
-  reader.onload = (e) => {
+  if (lblSpan) lblSpan.textContent = "⏳ Mengunggah...";
+  try {
+    const url = await CLOUDINARY_MEDIA.uploadImage(file, { folder: "fahsika/quiz", width: 1000 });
     const inp = document.getElementById("quiz_gambar_sampul");
     if (inp) {
-      inp.value = e.target.result;
-      Q.gambar = e.target.result;
+      inp.value = url;
+      if (Q) Q.gambar = url;
       refreshQuizSampulUI();
-      if (typeof toast === "function") toast("Gambar berhasil dimuat");
+      if (typeof toast === "function") toast("Sampul berhasil diunggah");
     }
-  };
-  reader.readAsDataURL(file);
+  } catch (err) {
+    const msg = (err && err.message) || "Gagal mengunggah gambar.";
+    if (typeof toast === "function") toast(msg);
+    alert(msg);
+  } finally {
+    input.value = "";
+    if (label) {
+      label.style.pointerEvents = "";
+      label.style.opacity = "";
+    }
+    if (lblSpan) lblSpan.textContent = "📁 Unggah";
+  }
 }
 
 function refreshQuizSampulUI() {

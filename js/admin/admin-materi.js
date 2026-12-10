@@ -95,26 +95,63 @@ function updateLivePreview() {
   }
 }
 
-function handleGambarUpload(input) {
+async function handleGambarUpload(input) {
   const file = input.files && input.files[0];
   if (!file) return;
-  if (file.size > 500 * 1024) {
-    if (typeof toast === "function") toast("Ukuran gambar melebihi batas 500 KB");
-    alert("Ukuran gambar melebihi batas 500 KB. Silakan pilih gambar yang lebih kecil (maksimal 500 KB).");
-    input.value = "";
-    return;
+  const label = input.closest("label");
+  const lblSpan = document.getElementById("lbl_unggah_sampul");
+  if (label) {
+    label.style.pointerEvents = "none";
+    label.style.opacity = "0.7";
   }
-  const reader = new FileReader();
-  reader.onload = (e) => {
+  if (lblSpan) lblSpan.textContent = "⏳ Mengunggah...";
+  try {
+    const url = await CLOUDINARY_MEDIA.uploadImage(file, { folder: "fahsika/materi", width: 1000 });
     const inp = document.getElementById("gambar_sampul");
     if (inp) {
-      inp.value = e.target.result;
+      inp.value = url;
       if (typeof refreshSampulUI === "function") refreshSampulUI();
       if (typeof updateLivePreview === "function") updateLivePreview();
-      if (typeof toast === "function") toast("Gambar berhasil dimuat");
+      if (typeof toast === "function") toast("Sampul berhasil diunggah");
+    }
+  } catch (err) {
+    const msg = (err && err.message) || "Gagal mengunggah gambar.";
+    if (typeof toast === "function") toast(msg);
+    alert(msg);
+  } finally {
+    input.value = "";
+    if (label) {
+      label.style.pointerEvents = "";
+      label.style.opacity = "";
+    }
+    if (lblSpan) lblSpan.textContent = "📁 Unggah";
+  }
+}
+
+function triggerMateriImageUpload() {
+  if (!quillMateri) return;
+  const picker = document.createElement("input");
+  picker.type = "file";
+  picker.accept = "image/*";
+  picker.onchange = async () => {
+    const file = picker.files && picker.files[0];
+    if (!file) return;
+    if (typeof toast === "function") toast("Mengunggah gambar ke Cloudinary...");
+    try {
+      const url = await CLOUDINARY_MEDIA.uploadImage(file, { folder: "fahsika/materi-isi", width: 1200 });
+      const range = quillMateri.getSelection(true);
+      const idx = range ? range.index : quillMateri.getLength();
+      quillMateri.insertEmbed(idx, "image", url, "user");
+      quillMateri.setSelection(idx + 1, 0, "silent");
+      if (typeof updateLivePreview === "function") updateLivePreview();
+      if (typeof toast === "function") toast("Gambar berhasil disisipkan");
+    } catch (err) {
+      const msg = (err && err.message) || "Gagal mengunggah gambar.";
+      if (typeof toast === "function") toast(msg);
+      alert(msg);
     }
   };
-  reader.readAsDataURL(file);
+  picker.click();
 }
 
 function refreshSampulUI() {
@@ -383,7 +420,7 @@ function pMateri() {
                   </div>
                   <input id="gambar_sampul" value="${esc(m.gambar || "")}" placeholder="Tempel link gambar atau klik Unggah..." style="flex:1;min-width:180px;height:44px;box-sizing:border-box;display:${String(m.gambar || "").startsWith("data:") ? "none" : "block"}" oninput="refreshSampulUI();updateLivePreview()">
                   <label class="btn sm ghost" style="margin:0;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:6px;height:44px;box-sizing:border-box;padding:0 14px">
-                    📁 Unggah
+                    <span id="lbl_unggah_sampul">📁 Unggah</span>
                     <input type="file" id="file_gambar_sampul" accept="image/*" hidden onchange="handleGambarUpload(this)">
                   </label>
                   <button type="button" id="btn_hapus_sampul" class="btn sm ghost" onclick="hapusGambarSampul()" title="Hapus gambar sampul" style="color:var(--danger);height:44px;box-sizing:border-box;padding:0 14px;align-items:center;justify-content:center;display:${m.gambar ? "inline-flex" : "none"}">Hapus</button>
@@ -516,6 +553,7 @@ function initQuillMateri() {
           ["link", "image", "video", "formula"],
         ],
         handlers: {
+          image: () => triggerMateriImageUpload(),
           formula: () => triggerMateriFormulaAction(),
         },
       },

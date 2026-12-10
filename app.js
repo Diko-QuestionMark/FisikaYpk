@@ -4,6 +4,54 @@ const KEY = 'fisika_media_v3';
 /* Endpoint Proxy Aman via Netlify Functions (kredensial Neon disimpan di Environment Variables Netlify) */
 const NEON_PROXY_URL = '/.netlify/functions/db';
 
+/* Konfigurasi Unggah Gambar ke Cloudinary (Unsigned Upload Preset) */
+const CLOUDINARY_MEDIA = {
+    cloudName: 'hek1yj84',
+    uploadPreset: 'fahsika_media',
+    folder: 'fahsika/media',
+    maxBytes: 5 * 1024 * 1024,
+    isConfigured() {
+        return Boolean(
+            this.cloudName && !this.cloudName.startsWith('ISI_') &&
+            this.uploadPreset && !this.uploadPreset.startsWith('ISI_')
+        );
+    },
+    optimizeUrl(url, width = 1000) {
+        const raw = String(url || '').trim();
+        if (!raw || !raw.includes('res.cloudinary.com') || !raw.includes('/image/upload/')) return raw;
+        if (/\/image\/upload\/[^/]*f_auto/.test(raw)) return raw;
+        const transform = width ? `f_auto,q_auto,w_${width},c_limit` : 'f_auto,q_auto';
+        return raw.replace('/image/upload/', `/image/upload/${transform}/`);
+    },
+    async uploadImage(file, options = {}) {
+        if (!file) throw new Error('Tidak ada file gambar yang dipilih.');
+        if (file.type && !file.type.startsWith('image/')) {
+            throw new Error('File harus berupa gambar (JPG, PNG, WebP, dll.).');
+        }
+        if (file.size > this.maxBytes) {
+            throw new Error('Ukuran gambar melebihi batas 5 MB.');
+        }
+        if (!this.isConfigured()) {
+            throw new Error('Cloudinary belum diatur. Isi cloudName dan uploadPreset di app.js.');
+        }
+        const fd = new FormData();
+        fd.append('file', file);
+        fd.append('upload_preset', this.uploadPreset);
+        fd.append('folder', options.folder || this.folder);
+
+        const res = await fetch(`https://api.cloudinary.com/v1_1/${encodeURIComponent(this.cloudName)}/image/upload`, {
+            method: 'POST',
+            body: fd
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || !data.secure_url) {
+            throw new Error((data.error && data.error.message) || 'Gagal mengunggah gambar ke Cloudinary.');
+        }
+        return this.optimizeUrl(data.secure_url, options.width ?? 1000);
+    }
+};
+
+
 const NeonDB = {
     status: 'connecting', // 'synced' | 'syncing' | 'offline'
     listeners: [],
