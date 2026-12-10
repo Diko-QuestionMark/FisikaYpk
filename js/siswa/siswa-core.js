@@ -1090,7 +1090,7 @@
         } catch (e) {}
     }
 
-    function buildTieredBadge(icon, title, val, tiers, unit) {
+    function buildTieredBadge(icon, title, val, tiers, unit, actionFn) {
         let level = 0;
         for (let i = tiers.length - 1; i >= 0; i--) {
             if (val >= tiers[i]) {
@@ -1109,9 +1109,10 @@
         const maxLevel = tiers.length;
         const nextTarget = level >= maxLevel ? tiers[maxLevel - 1] : tiers[level];
         const pct = level >= maxLevel ? 100 : Math.min(100, Math.round((val / nextTarget) * 100));
+        const actionText = typeof actionFn === 'function' ? actionFn(nextTarget) : `${nextTarget} ${unit}`;
         const subText = level >= maxLevel
             ? `${val} ${unit} · Level Maksimal`
-            : `${val} / ${nextTarget} ${unit} menuju Lv. ${level + 1}`;
+            : `${actionText} (${val}/${nextTarget})`;
 
         return `
             <div class="prof-badge tier-${level}">
@@ -1180,12 +1181,12 @@
         const tugasHighCount = tugasList.filter(s => s.nilai !== null && s.nilai !== undefined && Number(s.nilai) >= 85).length;
 
         const badgeSpecs = [
-            { icon: '📖', title: 'Pembaca Materi', val: readCount, tiers: [2, 5, 10, 15], unit: 'materi' },
-            { icon: '🎯', title: 'Penakluk Quiz', val: listQuiz.length, tiers: [2, 5, 10, 15], unit: 'quiz' },
-            { icon: '💯', title: 'Nilai Sempurna', val: perfectCount, tiers: [1, 3, 6, 10], unit: 'skor 100' },
-            { icon: '🎓', title: 'Pejuang Ujian', val: examDone.size, tiers: [1, 2, 4, 6], unit: 'ujian' },
-            { icon: '📥', title: 'Pengumpul Tugas', val: tugasCount, tiers: [1, 4, 8, 12], unit: 'tugas' },
-            { icon: '🌟', title: 'Tugas Gemilang', val: tugasHighCount, tiers: [1, 3, 6, 10], unit: 'nilai ≥ 85' }
+            { icon: '📖', title: 'Pembaca Materi', val: readCount, tiers: [2, 5, 10, 15], unit: 'materi', action: n => `Baca ${n} materi` },
+            { icon: '🎯', title: 'Penakluk Quiz', val: listQuiz.length, tiers: [2, 5, 10, 15], unit: 'quiz', action: n => `Selesaikan ${n} quiz` },
+            { icon: '💯', title: 'Nilai Sempurna', val: perfectCount, tiers: [1, 3, 6, 10], unit: 'skor 100', action: n => `Raih skor 100 di ${n} quiz` },
+            { icon: '🎓', title: 'Pejuang Ujian', val: examDone.size, tiers: [1, 2, 4, 6], unit: 'ujian', action: n => `Ikuti ${n} ujian` },
+            { icon: '📥', title: 'Pengumpul Tugas', val: tugasCount, tiers: [1, 4, 8, 12], unit: 'tugas', action: n => `Kumpulkan ${n} tugas` },
+            { icon: '🌟', title: 'Tugas Gemilang', val: tugasHighCount, tiers: [1, 3, 6, 10], unit: 'nilai ≥ 85', action: n => `Raih nilai ≥ 85 di ${n} tugas` }
         ];
 
         const sortedBadges = [...badgeSpecs].sort((a, b) => {
@@ -1195,7 +1196,7 @@
             return (b.val / b.tiers[0]) - (a.val / a.tiers[0]);
         });
         const shownBadges = profShowAllBadges ? badgeSpecs : sortedBadges.slice(0, 2);
-        const badgesHtml = shownBadges.map(b => buildTieredBadge(b.icon, b.title, b.val, b.tiers, b.unit)).join('');
+        const badgesHtml = shownBadges.map(b => buildTieredBadge(b.icon, b.title, b.val, b.tiers, b.unit, b.action)).join('');
 
         const historyItems = [
             ...listQuiz.map(x => ({
