@@ -96,7 +96,12 @@ const NeonDB = {
                 if (rows[0].state_ver !== undefined) {
                     this.lastStateVersion = String(rows[0].state_ver || '');
                 }
-                localStorage.setItem(KEY, JSON.stringify(cloudData));
+                if (typeof Store !== 'undefined') Store._memCache = cloudData;
+                try {
+                    localStorage.setItem(KEY, JSON.stringify(cloudData));
+                } catch (lsErr) {
+                    console.warn('[Neon Cloud] localStorage quota penuh (iOS/Safari), pakai memory cache:', lsErr);
+                }
                 this.notify('synced');
                 return cloudData;
             }
@@ -515,6 +520,10 @@ function matchKelasFilter(itemKelas, selectedFilter) {
 }
 
 function matchTugasKelas(kelasSiswa, targetKelas) {
+    if (Array.isArray(targetKelas)) {
+        if (!targetKelas.length) return true;
+        return targetKelas.some((item) => matchTugasKelas(kelasSiswa, item));
+    }
     const t = String(targetKelas || '').trim();
     if (!t || /^semua$/i.test(t)) return true;
     const clean = (s) => String(s || '').trim().replace(/^kelas\s+/i, '').trim();
@@ -556,11 +565,23 @@ function getMateriArt(m) {
 }
 
 const Store = {
+    _memCache: null,
+    _cloneFallback() {
+        if (typeof SEED_DATA !== 'undefined') {
+            try { return JSON.parse(JSON.stringify(SEED_DATA)); } catch (e) {}
+        }
+        return { site: { nama: 'FisikaKu', pin: 'FahrulPolman' }, materi: [], quiz: [], absen: [], daftar_kelas: [], kelas_siswa: {} };
+    },
     get() {
         try {
-            const raw = localStorage.getItem(KEY);
-            const fallback = (typeof SEED_DATA !== 'undefined') ? structuredClone(SEED_DATA) : { site: { nama: 'FisikaKu', pin: 'FahrulPolman' }, materi: [], quiz: [], absen: [], daftar_kelas: [], kelas_siswa: {} };
-            const d = JSON.parse(raw) || fallback;
+            let d = null;
+            if (this._memCache) {
+                d = this._memCache;
+            } else {
+                const raw = localStorage.getItem(KEY);
+                d = raw ? JSON.parse(raw) : this._cloneFallback();
+            }
+            if (!d || typeof d !== 'object') d = this._cloneFallback();
             d.site = d.site || {};
             d.site.pin = d.site.pin || 'FahrulPolman';
             d.topik_list = syncTopikGlobals(d.topik_list);
@@ -572,7 +593,7 @@ const Store = {
             d.kelas_pertemuan = d.kelas_pertemuan || {};
             return d;
         } catch (e) {
-            const fallback = (typeof SEED_DATA !== 'undefined') ? structuredClone(SEED_DATA) : { site: { nama: 'FisikaKu', pin: 'FahrulPolman' }, materi: [], quiz: [], absen: [], daftar_kelas: [], kelas_siswa: {} };
+            const fallback = this._cloneFallback();
             fallback.materi = (fallback.materi || []).map(m => ({ ...m, topik: normalizeTopik(m.topik), gambar: m.gambar || '' }));
             fallback.quiz = (fallback.quiz || []).map(q => ({ ...q, topik: q.topik || 'Umum' }));
             return fallback;
@@ -580,16 +601,23 @@ const Store = {
     },
     save(d) {
         if (d) d.topik_list = syncTopikGlobals(d.topik_list);
-        localStorage.setItem(KEY, JSON.stringify(d));
+        this._memCache = d;
+        try {
+            localStorage.setItem(KEY, JSON.stringify(d));
+        } catch (e) {
+            console.warn('[Store] localStorage quota penuh, lanjut push ke cloud:', e);
+        }
         NeonDB.push(d); // Otomatis kirim ke cloud database Neon PostgreSQL
     },
     reset() {
-        localStorage.removeItem(KEY);
+        this._memCache = null;
+        try { localStorage.removeItem(KEY); } catch (e) {}
     },
     async sync(callback) {
         const cloudData = await NeonDB.pull();
         if (cloudData) {
             cloudData.topik_list = syncTopikGlobals(cloudData.topik_list);
+            this._memCache = cloudData;
         }
         if (typeof callback === 'function') callback(cloudData || null);
     },
