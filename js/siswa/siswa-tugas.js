@@ -50,6 +50,17 @@ function clearCachedMyTugasSubs() {
     try { localStorage.removeItem(MY_TUGAS_SUBS_STORAGE_KEY); } catch (e) {}
 }
 
+function syncMyTugasCacheFromExternal(email, items) {
+    const norm = normTugasEmail(email);
+    if (!norm || !Array.isArray(items)) return;
+    myTugasSubsCache = items;
+    myTugasSubsEmail = norm;
+    myTugasSubsHydrated = true;
+    myTugasSubsLoaded = true;
+    writeCachedMyTugasSubs(norm, items);
+    if (typeof updateTugasBadge === 'function') updateTugasBadge();
+}
+
 function hydrateMyTugasSubsFromCache(email) {
     const norm = normTugasEmail(email);
     if (!norm) return false;
@@ -285,10 +296,18 @@ async function loadMyTugasSubmissions(force = false) {
         myTugasSubsEmail = stEmail;
         myTugasSubsLoading = false;
         if (typeof updateTugasBadge === 'function') updateTugasBadge();
-        const [k] = (location.hash || '').slice(1).split('/');
+        const [k, curId] = (location.hash || '').slice(1).split('/');
         if (k === 'tugas') {
-            const curId = (location.hash || '').slice(1).split('/')[1];
-            tugas(curId);
+            const isDrafting = tugasPendingFiles.length > 0 || tugasEditResubmitId !== null;
+            const modalOpen = Boolean(document.getElementById('tg_success_modal'));
+            if (!curId && document.getElementById('tg_list_grid')) {
+                refreshTugasListGridOnly();
+            } else if (!isDrafting && !modalOpen) {
+                const ae = document.activeElement;
+                if (!ae || !ae.matches('input, textarea, select')) {
+                    tugas(curId);
+                }
+            }
         } else if (k === 'home' || !k) {
             if (typeof renderHomeTugasBanner === 'function') renderHomeTugasBanner();
         }

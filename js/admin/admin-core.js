@@ -180,12 +180,17 @@ function setupAdminHistory() {
 
 const $ = (s) => document.querySelector(s);
 
-const toast = (m) => {
+let _toastTimer = null;
+const toast = (m, duration = 3200) => {
   const t = $("#toast");
   if (!t) return;
+  if (_toastTimer) clearTimeout(_toastTimer);
   t.textContent = m;
   t.classList.add("on");
-  setTimeout(() => t.classList.remove("on"), 1800);
+  _toastTimer = setTimeout(() => {
+    t.classList.remove("on");
+    _toastTimer = null;
+  }, duration);
 };
 
 const save = () => {
@@ -350,6 +355,7 @@ function checkPass() {
     sessionStorage.setItem("guru_auth", "1");
     toast("Berhasil masuk");
     renderAdmin();
+    AdminAutoSync.start();
   } else {
     toast("Kata sandi salah!");
     if (inp) {
@@ -369,6 +375,7 @@ function logoutGuru() {
     : "Keluar dari Panel Guru?";
   if (confirm(msg)) {
     isDirty = false;
+    AdminAutoSync.stop();
     sessionStorage.removeItem("guru_auth");
     location.reload();
   }
@@ -547,6 +554,26 @@ function openNewTugasFromDashboard() {
   draw();
 }
 
+function formatRelativeTimeShort(ts) {
+  if (!ts) return "";
+  const n = Number(ts);
+  const ms = Number.isFinite(n) && n > 0 ? (n < 1e12 ? n * 1000 : n) : Date.parse(ts);
+  if (!Number.isFinite(ms) || ms <= 0) return "";
+  const diffMs = Math.max(0, Date.now() - ms);
+  const diffMin = Math.floor(diffMs / 60000);
+  const diffHour = Math.floor(diffMs / 3600000);
+  const diffDay = Math.floor(diffMs / 86400000);
+  if (diffMin < 1) return "Baru saja";
+  if (diffMin < 60) return `${diffMin} menit lalu`;
+  if (diffHour < 24) return `${diffHour} jam lalu`;
+  if (diffDay < 7) return `${diffDay} hari lalu`;
+  const d = new Date(ms);
+  const sameYear = d.getFullYear() === new Date().getFullYear();
+  return d.toLocaleDateString("id-ID", sameYear
+    ? { day: "numeric", month: "short" }
+    : { day: "numeric", month: "short", year: "numeric" });
+}
+
 function pDashboard() {
   if (typeof tugasSubLoaded !== "undefined" && !tugasSubLoaded && typeof tugasSubLoading !== "undefined" && !tugasSubLoading && typeof loadTugasSubmissions === "function") {
     setTimeout(() => loadTugasSubmissions(false), 0);
@@ -601,6 +628,7 @@ function pDashboard() {
       ? pendingSubs.map((s) => {
           const tObj = tugasById.get(s.tugas_id);
           const judulTugas = tObj ? tObj.judul : (s.tugas_id || "Tugas");
+          const subTime = formatRelativeTimeShort(s.submitted_at);
           const safeTid = esc(s.tugas_id || "").replace(/'/g, "\'");
           const safeKls = esc(s.kelas || "").replace(/'/g, "\'");
           const safeSid = esc(s.id || "").replace(/'/g, "\'");
@@ -608,7 +636,7 @@ function pDashboard() {
             <div onclick="openDashboardTugas('${safeTid}','${safeKls}','${safeSid}')" style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 12px;border-radius:10px;background:var(--bg);border:1px solid var(--border);cursor:pointer">
               <div style="min-width:0;flex:1">
                 <div style="font-size:13.5px;font-weight:700;color:var(--text);overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(s.nama || "Siswa")} <span style="font-weight:600;color:var(--text-muted)">· ${esc(s.kelas || "")}</span></div>
-                <div style="font-size:12px;color:var(--text-muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(judulTugas)}</div>
+                <div style="font-size:12px;color:var(--text-muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(judulTugas)}${subTime ? ` <span style="color:#94a3b8">· ${esc(subTime)}</span>` : ""}</div>
               </div>
               <span style="font-size:12.5px;font-weight:700;color:var(--primary);white-space:nowrap">Periksa →</span>
             </div>`;
@@ -622,12 +650,13 @@ function pDashboard() {
           const skor = Number(r.skor) || 0;
           const skorBg = skor >= 75 ? "#dcfce7" : skor >= 50 ? "#fef3c7" : "#fee2e2";
           const skorColor = skor >= 75 ? "#15803d" : skor >= 50 ? "#92400e" : "#b91c1c";
+          const nilaiTime = formatRelativeTimeShort(r.created_at);
           const safeQid = esc(r.quiz_id || "").replace(/'/g, "\\'");
           return `
             <div onclick="openNilaiQuiz('${safeQid}')" style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 12px;border-radius:10px;background:var(--bg);border:1px solid var(--border);cursor:pointer">
               <div style="min-width:0;flex:1">
                 <div style="font-size:13.5px;font-weight:700;color:var(--text);overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(r.nama || "Siswa")} <span style="font-weight:600;color:var(--text-muted)">· ${esc(r.kelas || "")}</span></div>
-                <div style="font-size:12px;color:var(--text-muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(r.quiz_judul || "Kuis")}</div>
+                <div style="font-size:12px;color:var(--text-muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(r.quiz_judul || "Kuis")}${nilaiTime ? ` <span style="color:#94a3b8">· ${esc(nilaiTime)}</span>` : ""}</div>
               </div>
               <span style="min-width:38px;text-align:center;padding:3px 9px;border-radius:999px;font-size:12.5px;font-weight:800;background:${skorBg};color:${skorColor}">${skor}</span>
             </div>`;
@@ -792,6 +821,184 @@ function up(a, o) {
   i < 0 ? a.push(o) : (a[i] = o);
 }
 
+/* Auto-Sync Ringan Panel Guru (cek versi tiap 25 detik saat tab aktif + saat fokus) */
+const AdminAutoSync = {
+  INTERVAL_MS: 25000,
+  MIN_GAP_MS: 5000,
+  _timer: null,
+  _checking: false,
+  _lastCheckAt: 0,
+  _pendingRedraw: false,
+  _bound: false,
+  _ver: { state_ver: null, nilai_ver: null, tugas_ver: null, acc_ver: null },
+
+  canRedraw() {
+    if (!isAuth() || isDirty || isEditingForm()) return false;
+    if (
+      document.querySelector(
+        "#grade_tugas_modal, #qe_share_modal, #qe_preview_modal, #mat_formula_modal, #promote_kelas_modal, .crud-menu-wrap.open"
+      )
+    ) {
+      return false;
+    }
+    const ae = document.activeElement;
+    if (ae && (ae.matches("input, textarea, select") || ae.closest(".ql-editor"))) {
+      return false;
+    }
+    return true;
+  },
+
+  flushPending() {
+    if (!this._pendingRedraw) return;
+    if (!this.canRedraw()) return;
+    this._pendingRedraw = false;
+    draw();
+  },
+
+  _bindEvents() {
+    if (this._bound) return;
+    this._bound = true;
+    document.addEventListener("visibilitychange", () => {
+      if (document.hidden) {
+        this._clearTimer();
+      } else if (isAuth()) {
+        this._startTimer();
+        this.checkNow(false);
+      }
+    });
+    window.addEventListener("focus", () => {
+      if (isAuth() && !document.hidden) this.checkNow(false);
+    });
+    document.addEventListener("focusout", () => {
+      if (this._pendingRedraw) {
+        setTimeout(() => this.flushPending(), 120);
+      }
+    });
+  },
+
+  _clearTimer() {
+    if (this._timer) {
+      clearInterval(this._timer);
+      this._timer = null;
+    }
+  },
+
+  _startTimer() {
+    this._clearTimer();
+    if (!isAuth() || document.hidden) return;
+    this._timer = setInterval(() => this.checkNow(false), this.INTERVAL_MS);
+  },
+
+  start() {
+    if (!isAuth()) return;
+    this._bindEvents();
+    this._startTimer();
+    this.checkNow(true);
+  },
+
+  stop() {
+    this._clearTimer();
+    this._pendingRedraw = false;
+  },
+
+  async checkNow(force = false) {
+    if (!isAuth() || document.hidden || this._checking) return;
+    if (typeof NeonDB === "undefined" || typeof NeonDB.checkVersions !== "function") return;
+    const now = Date.now();
+    if (!force && now - this._lastCheckAt < this.MIN_GAP_MS) return;
+
+    this._checking = true;
+    this._lastCheckAt = now;
+    try {
+      const v = await NeonDB.checkVersions("admin");
+      if (!v) return;
+
+      // Baseline awal: catat versi saat ini tanpa tarik ulang yang tidak perlu
+      if (this._ver.state_ver === null) {
+        this._ver = {
+          state_ver: NeonDB.lastStateVersion || v.state_ver,
+          nilai_ver: v.nilai_ver,
+          tugas_ver: v.tugas_ver,
+          acc_ver: v.acc_ver,
+        };
+        if (NeonDB.lastStateVersion && v.state_ver && v.state_ver !== NeonDB.lastStateVersion) {
+          this._ver.state_ver = NeonDB.lastStateVersion;
+        } else {
+          return;
+        }
+      }
+
+      let anyChanged = false;
+      const tasks = [];
+
+      const localStateVer = NeonDB.lastStateVersion || this._ver.state_ver;
+      if (v.state_ver && v.state_ver !== localStateVer) {
+        tasks.push(
+          NeonDB.pull().then((cloud) => {
+            if (cloud) {
+              cloud.topik_list = syncTopikGlobals(cloud.topik_list);
+              D = cloud;
+              this._ver.state_ver = NeonDB.lastStateVersion || v.state_ver;
+              anyChanged = true;
+            }
+          })
+        );
+      } else if (v.state_ver) {
+        this._ver.state_ver = v.state_ver;
+      }
+
+      if (v.nilai_ver !== null && v.nilai_ver !== this._ver.nilai_ver) {
+        this._ver.nilai_ver = v.nilai_ver;
+        if (typeof loadNilai === "function") {
+          tasks.push(
+            loadNilai(true, true).then(() => {
+              anyChanged = true;
+            })
+          );
+        }
+      }
+
+      if (v.tugas_ver !== null && v.tugas_ver !== this._ver.tugas_ver) {
+        this._ver.tugas_ver = v.tugas_ver;
+        if (typeof loadTugasSubmissions === "function") {
+          tasks.push(
+            loadTugasSubmissions(true, true).then(() => {
+              anyChanged = true;
+            })
+          );
+        }
+      }
+
+      if (v.acc_ver !== null && v.acc_ver !== this._ver.acc_ver) {
+        this._ver.acc_ver = v.acc_ver;
+        if (typeof loadStudentAccounts === "function" && typeof studentAccountsLoaded !== "undefined" && studentAccountsLoaded) {
+          tasks.push(
+            loadStudentAccounts(true, true).then(() => {
+              anyChanged = true;
+            })
+          );
+        }
+      }
+
+      if (tasks.length) {
+        await Promise.allSettled(tasks);
+      }
+
+      if (anyChanged) {
+        updateAdminSidebarBadges();
+        if (this.canRedraw()) {
+          this._pendingRedraw = false;
+          draw();
+        } else {
+          this._pendingRedraw = true;
+        }
+      }
+    } finally {
+      this._checking = false;
+    }
+  },
+};
+
 function initAdmin() {
   if (!isAuth()) {
     $("#root").innerHTML = renderLogin();
@@ -805,8 +1012,9 @@ function initAdmin() {
 
   // Sinkronkan data dari Neon Cloud (tunda render ulang jika sedang ada edit yang belum disimpan)
   Store.sync((cloud) => {
-    D = cloud;
+    if (cloud) D = cloud;
     if (isAuth() && !isDirty) draw();
     NeonDB.updateBadge();
+    if (isAuth()) AdminAutoSync.start();
   });
 }

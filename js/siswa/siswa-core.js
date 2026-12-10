@@ -67,6 +67,9 @@ function route() {
     setNav(page);
     scrollTo(0, 0);
     ({ home, materi, quiz, tugas, simulasi, profil }[page] || home)(id);
+    if (!isCloudSyncing && typeof SiswaAutoSync !== 'undefined' && page !== 'simulasi') {
+        SiswaAutoSync.check('nav', page, id);
+    }
 }
 
 function goBack() {
@@ -1197,6 +1200,9 @@ function profil() {
         profResultsCache = rows || [];
         profTugasCache = tRows || [];
         profResultsEmail = st.email;
+        if (typeof syncMyTugasCacheFromExternal === 'function') {
+            syncMyTugasCacheFromExternal(st.email, profTugasCache);
+        }
         renderProfilStatsArea(profResultsCache, profTugasCache);
     });
 }
@@ -1800,13 +1806,117 @@ addEventListener('pagehide', () => {
 
 route();
 
+/* Auto-Sync Ringan Halaman Siswa (cek versi saat balik tab & pindah menu dengan cooldown) */
+const SiswaAutoSync = {
+    STATE_COOLDOWN_MS: 45000,
+    TUGAS_COOLDOWN_MS: 20000,
+    _lastStateCheck: 0,
+    _lastTugasCheck: 0,
+    _stateVer: null,
+    _checking: false,
+
+    seedBaseline() {
+        this._lastStateCheck = Date.now();
+        if (typeof NeonDB !== 'undefined' && NeonDB.lastStateVersion) {
+            this._stateVer = NeonDB.lastStateVersion;
+        }
+    },
+
+    canRedraw(page) {
+        if (isQuizInProgress()) return false;
+        if (page === 'simulasi') return false;
+        if (
+            document.querySelector(
+                '#student_login_modal, #student_logout_modal, #exam_nav_modal, #exam_submit_modal, #exam_warn_modal, #tg_success_modal'
+            )
+        ) {
+            return false;
+        }
+        if (
+            typeof tugasPendingFiles !== 'undefined' &&
+            (tugasPendingFiles.length > 0 || (typeof tugasEditResubmitId !== 'undefined' && tugasEditResubmitId !== null))
+        ) {
+            return false;
+        }
+        const ae = document.activeElement;
+        if (ae && ae.matches('input, textarea, select')) return false;
+        return true;
+    },
+
+    async check(reason = 'nav', pageArg = '', idArg = '') {
+        if (document.hidden || this._checking || isQuizInProgress()) return;
+        const [hashPage = 'home', hashId] = (location.hash || '#home').slice(1).split('/');
+        const page = pageArg || hashPage || 'home';
+        const id = idArg !== '' ? idArg : hashId;
+        if (page === 'simulasi') return;
+
+        const now = Date.now();
+        const shouldCheckState = (now - this._lastStateCheck) >= this.STATE_COOLDOWN_MS;
+        const hasLinkedStudent = typeof StudentAuth !== 'undefined' && StudentAuth.isLinked();
+        const shouldCheckTugas =
+            hasLinkedStudent &&
+            typeof loadMyTugasSubmissions === 'function' &&
+            (page === 'tugas' || page === 'home' || reason === 'focus') &&
+            (now - this._lastTugasCheck) >= this.TUGAS_COOLDOWN_MS;
+
+        if (!shouldCheckState && !shouldCheckTugas) return;
+
+        this._checking = true;
+        try {
+            if (shouldCheckState && typeof NeonDB !== 'undefined' && typeof NeonDB.checkVersions === 'function') {
+                this._lastStateCheck = now;
+                const v = await NeonDB.checkVersions('siswa');
+                if (v && v.state_ver) {
+                    if (this._stateVer === null) {
+                        this._stateVer = NeonDB.lastStateVersion || v.state_ver;
+                    }
+                    if (v.state_ver !== this._stateVer) {
+                        const cloud = await NeonDB.pull();
+                        if (cloud) {
+                            cloud.topik_list = syncTopikGlobals(cloud.topik_list);
+                            D = cloud;
+                            this._stateVer = NeonDB.lastStateVersion || v.state_ver;
+                            if (typeof updateTugasBadge === 'function') updateTugasBadge();
+                            if (this.canRedraw(page)) {
+                                if (page === 'materi' && !id) {
+                                    updateMateriList();
+                                } else if (page === 'quiz' && !id) {
+                                    updateQuizList();
+                                } else if (page === 'profil') {
+                                    if (profResultsCache !== null) renderProfilStatsArea(profResultsCache, profTugasCache || []);
+                                } else if (page === 'home' || page === 'tugas') {
+                                    ({ home, materi, quiz, tugas, simulasi, profil }[page] || home)(id);
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (shouldCheckTugas) {
+                this._lastTugasCheck = now;
+                await loadMyTugasSubmissions(true);
+            }
+        } finally {
+            this._checking = false;
+        }
+    }
+};
+
+document.addEventListener('visibilitychange', () => {
+    if (!document.hidden && !isCloudSyncing) {
+        SiswaAutoSync.check('focus');
+    }
+});
+
 Store.sync(cloud => {
     isCloudSyncing = false;
     if (cloud) D = cloud;
+    SiswaAutoSync.seedBaseline();
     if (run) return;
     const curPage = ((location.hash || '#home').slice(1).split('/')[0]) || 'home';
     if (curPage === 'profil') {
-        if (profResultsCache !== null) renderProfilStatsArea(profResultsCache);
+        if (profResultsCache !== null) renderProfilStatsArea(profResultsCache, profTugasCache || []);
         return;
     }
     if (curPage === 'simulasi') return;

@@ -1,3 +1,37 @@
+function formatQuizTimestampLabel(q) {
+  if (!q) return "";
+  const parseTs = (v) => {
+    if (!v) return 0;
+    const n = Number(v);
+    if (Number.isFinite(n) && n > 0) return n < 1e12 ? n * 1000 : n;
+    const t = Date.parse(v);
+    return Number.isFinite(t) ? t : 0;
+  };
+  const created = parseTs(q.createdAt);
+  const updated = parseTs(q.updatedAt);
+  const isEdited = updated > 0 && created > 0 && updated - created > 60000;
+  const ts = isEdited ? updated : (updated || created);
+  if (!ts) return "";
+
+  const diffMs = Math.max(0, Date.now() - ts);
+  const diffMin = Math.floor(diffMs / 60000);
+  const diffHour = Math.floor(diffMs / 3600000);
+  const diffDay = Math.floor(diffMs / 86400000);
+
+  if (diffMin < 1) return isEdited ? "Baru diedit" : "Baru dibuat";
+  const prefix = isEdited ? "Diedit" : "Dibuat";
+  if (diffMin < 60) return `${prefix} ${diffMin} menit lalu`;
+  if (diffHour < 24) return `${prefix} ${diffHour} jam lalu`;
+  if (diffDay < 7) return `${prefix} ${diffDay} hari lalu`;
+
+  const d = new Date(ts);
+  const sameYear = d.getFullYear() === new Date().getFullYear();
+  const dateStr = d.toLocaleDateString("id-ID", sameYear
+    ? { day: "numeric", month: "short" }
+    : { day: "numeric", month: "short", year: "numeric" });
+  return `${prefix} ${dateStr}`;
+}
+
 /* Modul Kuis / Latihan Soal - Two Column Quiz Editor */
 let Q;
 let filterTopikQuiz = "Semua";
@@ -117,42 +151,45 @@ function pQuiz() {
         (curTopik === "Semua" || (x.topik || "Semua") === curTopik) &&
         (curKelas === "semua" || normalizeKelasLevel(x.kelas) === curKelas),
     );
-    const items = list
-      .map((x) => {
-        const topikLabel = x.topik || "Umum";
-        const topikVis = typeof getTopikVisual === "function"
-          ? getTopikVisual(topikLabel)
-          : { bg: "var(--primary-soft)", color: "var(--primary)", svg: "✏️" };
-        const extVis = x.tipe !== "native" ? getExternalQuizVisual(x.link) : null;
-        const iconVis = extVis || topikVis;
-        const linkedMateri = (D.materi || []).find((m) => m.quizId === x.id && m.gambar && String(m.gambar).trim());
-        const coverSrc = (x.gambar && String(x.gambar).trim()) || (linkedMateri && String(linkedMateri.gambar).trim()) || "";
-        const thumbHtml = coverSrc
-          ? `<img src="${esc(coverSrc)}" alt="" style="width:100%;height:100%;object-fit:cover;display:block">`
-          : iconVis.svg;
-        const isPub = x.published !== false;
-        const tipeText = x.tipe === "native" ? `${x.soal.length} soal` : extVis.label;
-        const nilaiSubRows = x.tipe === "native" && nilaiLoaded ? (nilaiRows || []).filter((r) => r.quiz_id === x.id) : [];
-        const uniqueStudents = nilaiSubRows.length
-          ? new Set(nilaiSubRows.map((r) => `${String(r.kelas || "").toLowerCase()}::${String(r.nama || "").toLowerCase()}`)).size
-          : 0;
-        const metaParts = [
-          esc(topikLabel),
-          normalizeKelasLevel(x.kelas) !== "semua" ? esc(formatKelasLevelLabel(x.kelas)) : "",
-          esc(tipeText),
-          uniqueStudents > 0 ? `${uniqueStudents} siswa` : "",
-          !isUjianTab && x.linkOnly ? "Via Link" : "",
-        ].filter(Boolean).join(" · ");
-        return `
-      <div class="crud-card has-thumb${isPub ? "" : " is-hidden-item"}" style="cursor:pointer" onclick="edit='${x.id}';draw()">
-        <div class="crud-thumb" style="background:${iconVis.bg};color:${iconVis.color}" title="${esc(extVis ? extVis.label : topikLabel)}">${thumbHtml}</div>
+    const renderQuizCard = (x) => {
+      const topikLabel = x.topik || "Umum";
+      const topikVis = typeof getTopikVisual === "function"
+        ? getTopikVisual(topikLabel)
+        : { bg: "var(--primary-soft)", color: "var(--primary)", svg: "✏️" };
+      const extVis = x.tipe !== "native" ? getExternalQuizVisual(x.link) : null;
+      const iconVis = extVis || topikVis;
+      const linkedMateri = (D.materi || []).find((m) => m.quizId === x.id && m.gambar && String(m.gambar).trim());
+      const coverSrc = (x.gambar && String(x.gambar).trim()) || (linkedMateri && String(linkedMateri.gambar).trim()) || "";
+      const thumbHtml = coverSrc
+        ? `<img src="${esc(coverSrc)}" alt="" style="width:100%;height:100%;object-fit:cover;display:block">`
+        : iconVis.svg;
+      const isPub = x.published !== false;
+      const tipeText = x.tipe === "native" ? `${x.soal.length} soal` : extVis.label;
+      const nilaiSubRows = x.tipe === "native" && nilaiLoaded ? (nilaiRows || []).filter((r) => r.quiz_id === x.id) : [];
+      const uniqueStudents = nilaiSubRows.length
+        ? new Set(nilaiSubRows.map((r) => `${String(r.kelas || "").toLowerCase()}::${String(r.nama || "").toLowerCase()}`)).size
+        : 0;
+      const kelasPart = normalizeKelasLevel(x.kelas) !== "semua" ? formatKelasLevelLabel(x.kelas) : "";
+      const timeLabel = formatQuizTimestampLabel(x);
+      const metaRow2 = [
+        tipeText,
+        uniqueStudents > 0 ? `${uniqueStudents} siswa` : "",
+        timeLabel,
+        !isUjianTab && x.linkOnly ? "Via Link" : "",
+      ].filter(Boolean).join(" · ");
+      return `
+      <div class="crud-card has-thumb" style="cursor:pointer;${isPub ? "" : "border-style:dashed;background:var(--bg)"}" onclick="edit='${x.id}';draw()">
+        <div class="crud-thumb" style="background:${iconVis.bg};color:${iconVis.color};${isPub ? "" : "opacity:0.85"}" title="${esc(extVis ? extVis.label : topikLabel)}">${thumbHtml}</div>
         <div class="crud-card-main">
-          <div class="crud-card-left">
-            <h3 class="crud-card-title">${esc(x.judul || "Tanpa Judul")}</h3>
-            <div class="crud-card-sub" style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:4px;font-size:12.5px">
-              ${isPub ? "" : `<span style="padding:1px 7px;border-radius:999px;font-size:11px;font-weight:700;background:#fffbeb;color:#b45309;border:1px solid #fde68a">${isUjianTab ? "Ditutup" : "Disembunyikan"}</span><span>·</span>`}
-              <span style="color:var(--text-muted)">${metaParts}</span>
+          <div class="crud-card-left" style="min-width:0">
+            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+              <h3 class="crud-card-title" style="margin:0">${esc(x.judul || "Tanpa Judul")}</h3>
+              ${isPub ? "" : `<span style="padding:1px 7px;border-radius:999px;font-size:10.5px;font-weight:700;background:#fffbeb;color:#b45309;border:1px solid #fde68a;white-space:nowrap">${isUjianTab ? "Ditutup" : "Disembunyikan"}</span>`}
             </div>
+            <div style="margin-top:4px;font-size:12.5px;font-weight:600;color:var(--text-muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap">
+              ${esc(topikLabel)}${kelasPart ? ` · ${esc(kelasPart)}` : ""}
+            </div>
+            ${metaRow2 ? `<div style="margin-top:2px;font-size:11.5px;color:#94a3b8">${esc(metaRow2)}</div>` : ""}
           </div>
           <div class="crud-actions" onclick="event.stopPropagation()">
             <div class="crud-menu-wrap">
@@ -169,8 +206,21 @@ function pQuiz() {
           </div>
         </div>
       </div>`;
-      })
-      .join("");
+    };
+
+    const pubList = list.filter((x) => x.published !== false);
+    const hiddenList = list.filter((x) => x.published === false);
+    const itemsParts = [];
+    if (pubList.length) {
+      itemsParts.push(pubList.map(renderQuizCard).join(""));
+    }
+    if (hiddenList.length) {
+      itemsParts.push(
+        `<div style="grid-column:1/-1;display:flex;align-items:center;gap:8px;margin-top:${pubList.length ? "10px" : "0"};padding:2px 2px 0;font-size:12px;font-weight:700;color:var(--text-muted);letter-spacing:0.02em">${isUjianTab ? "Ditutup" : "Disembunyikan"} (${hiddenList.length})</div>`
+      );
+      itemsParts.push(hiddenList.map(renderQuizCard).join(""));
+    }
+    const items = itemsParts.join("");
 
     return `
       ${curTopik === "Semua"
@@ -851,6 +901,7 @@ function tutupPratinjauKuis() {
   const el = document.getElementById("qe_preview_modal");
   if (el) el.remove();
   else draw();
+  if (typeof AdminAutoSync !== "undefined") AdminAutoSync.flushPending();
 }
 
 function updateQuizPreviewBody() {
@@ -1004,6 +1055,7 @@ function tutupModalBagikanKuis() {
   shareQuizId = null;
   const el = document.getElementById("qe_share_modal");
   if (el) el.remove();
+  if (typeof AdminAutoSync !== "undefined") AdminAutoSync.flushPending();
 }
 
 function renderShareQRCode(url) {
@@ -1365,17 +1417,17 @@ function onNilaiTableSearch(val) {
   if (emptyRow) emptyRow.style.display = visible === 0 ? "" : "none";
 }
 
-async function loadNilai(force = false) {
+async function loadNilai(force = false, silent = false) {
   if (nilaiLoading) return;
   if (nilaiLoaded && !force) return;
   nilaiLoading = true;
-  if ((tab === "quiz" || tab === "ujian") && curNilaiQuizId && !edit) draw();
+  if (!silent && (tab === "quiz" || tab === "ujian") && curNilaiQuizId && !edit) draw();
   try {
     nilaiRows = typeof NilaiDB !== "undefined" ? await NilaiDB.list() : [];
     nilaiLoaded = true;
   } finally {
     nilaiLoading = false;
-    if (((tab === "quiz" || tab === "ujian") && !edit) || tab === "dashboard") draw();
+    if (!silent && (((tab === "quiz" || tab === "ujian") && !edit) || tab === "dashboard")) draw();
   }
 }
 

@@ -7,6 +7,7 @@ const NEON_PROXY_URL = '/.netlify/functions/db';
 const NeonDB = {
     status: 'connecting', // 'synced' | 'syncing' | 'offline'
     listeners: [],
+    lastStateVersion: null,
 
     onStatusChange(fn) {
         if (typeof fn === 'function') this.listeners.push(fn);
@@ -47,13 +48,54 @@ const NeonDB = {
         return json.rows || [];
     },
 
+    async checkVersions(scope = 'siswa') {
+        try {
+            if (scope === 'admin') {
+                try {
+                    const rows = await this.query(`
+                        SELECT
+                            COALESCE((SELECT COALESCE(EXTRACT(EPOCH FROM updated_at)::text, md5(data::text)) FROM app_state WHERE id = 'main' LIMIT 1), '') AS state_ver,
+                            COALESCE((SELECT COUNT(*)::text || ':' || COALESCE(MAX(created_at)::text, '0') FROM quiz_results), '0:0') AS nilai_ver,
+                            COALESCE((SELECT COUNT(*)::text || ':' || COALESCE(MAX(submitted_at)::text, '0') || ':' || COALESCE(MAX(graded_at)::text, '0') FROM tugas_submissions), '0:0:0') AS tugas_ver,
+                            COALESCE((SELECT COUNT(*)::text || ':' || COALESCE(MAX(created_at)::text, '0') FROM student_accounts), '0:0') AS acc_ver;
+                    `);
+                    const r = (rows && rows[0]) || {};
+                    return {
+                        state_ver: String(r.state_ver || ''),
+                        nilai_ver: String(r.nilai_ver || '0:0'),
+                        tugas_ver: String(r.tugas_ver || '0:0:0'),
+                        acc_ver: String(r.acc_ver || '0:0')
+                    };
+                } catch (adminErr) {
+                    const rows = await this.query(
+                        "SELECT COALESCE(EXTRACT(EPOCH FROM updated_at)::text, md5(data::text)) AS state_ver FROM app_state WHERE id = 'main' LIMIT 1;"
+                    );
+                    const r = (rows && rows[0]) || {};
+                    return { state_ver: String(r.state_ver || ''), nilai_ver: null, tugas_ver: null, acc_ver: null };
+                }
+            }
+            const rows = await this.query(
+                "SELECT COALESCE(EXTRACT(EPOCH FROM updated_at)::text, md5(data::text)) AS state_ver FROM app_state WHERE id = 'main' LIMIT 1;"
+            );
+            const r = (rows && rows[0]) || {};
+            return { state_ver: String(r.state_ver || '') };
+        } catch (e) {
+            return null;
+        }
+    },
+
     async pull() {
         this.notify('syncing');
         try {
-            const rows = await this.query("SELECT data FROM app_state WHERE id = 'main' LIMIT 1;");
+            const rows = await this.query(
+                "SELECT data, COALESCE(EXTRACT(EPOCH FROM updated_at)::text, md5(data::text)) AS state_ver FROM app_state WHERE id = 'main' LIMIT 1;"
+            );
             if (rows && rows.length && rows[0].data) {
                 const rawData = rows[0].data;
                 const cloudData = typeof rawData === 'string' ? JSON.parse(rawData) : rawData;
+                if (rows[0].state_ver !== undefined) {
+                    this.lastStateVersion = String(rows[0].state_ver || '');
+                }
                 localStorage.setItem(KEY, JSON.stringify(cloudData));
                 this.notify('synced');
                 return cloudData;
@@ -70,11 +112,15 @@ const NeonDB = {
     async push(d) {
         this.notify('syncing');
         try {
-            await this.query(`
+            const rows = await this.query(`
                 INSERT INTO app_state (id, data)
                 VALUES ('main', $1::jsonb)
-                ON CONFLICT (id) DO UPDATE SET data = EXCLUDED.data, updated_at = NOW();
+                ON CONFLICT (id) DO UPDATE SET data = EXCLUDED.data, updated_at = NOW()
+                RETURNING COALESCE(EXTRACT(EPOCH FROM updated_at)::text, md5(data::text)) AS state_ver;
             `, [JSON.stringify(d)]);
+            if (rows && rows[0] && rows[0].state_ver !== undefined) {
+                this.lastStateVersion = String(rows[0].state_ver || '');
+            }
             this.notify('synced');
         } catch (e) {
             console.warn('[Neon Cloud] Push failed, data kept in local storage:', e);

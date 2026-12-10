@@ -35,7 +35,7 @@ function getTugasList() {
   return D.tugas;
 }
 
-async function loadTugasSubmissions(force = false) {
+async function loadTugasSubmissions(force = false, silent = false) {
   hydrateAdminTugasSubsCache();
   if (tugasSubLoading || (tugasSubLoaded && !force)) return;
   if (typeof TugasAPI === "undefined") return;
@@ -50,7 +50,7 @@ async function loadTugasSubmissions(force = false) {
   } finally {
     tugasSubLoaded = true;
     tugasSubLoading = false;
-    if (tab === "tugas" || tab === "dashboard") draw();
+    if (!silent && (tab === "tugas" || tab === "dashboard")) draw();
     else if (typeof updateAdminSidebarBadges === "function") updateAdminSidebarBadges();
   }
 }
@@ -107,7 +107,7 @@ function onTugasGradeFilterChange(val) {
 }
 
 function formatDeadline(val) {
-  if (!val) return "Tanpa tenggat";
+  if (!val) return "Tanpa batas";
   const d = new Date(val);
   if (Number.isNaN(d.getTime())) return String(val);
   return d.toLocaleString("id-ID", { weekday: "long", day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
@@ -124,6 +124,102 @@ function hapusTugas(id) {
   toast("Tugas dihapus");
 }
 
+function getSortedTugasKelasList() {
+  return [...(typeof getKelasList === "function" ? getKelasList() : D.daftar_kelas || [])].sort((a, b) => {
+    if (typeof getKelasMeta === "function") {
+      const ma = getKelasMeta(a);
+      const mb = getKelasMeta(b);
+      if (ma.order !== mb.order) return ma.order - mb.order;
+      return ma.clean.localeCompare(mb.clean, "id", { numeric: true });
+    }
+    return String(a).localeCompare(String(b), "id", { numeric: true });
+  });
+}
+
+function getTugasTargetKelasList(targetKelas, allKelas = null) {
+  const list = allKelas || getSortedTugasKelasList();
+  if (!targetKelas || (typeof targetKelas === "string" && /^semua$/i.test(targetKelas.trim()))) {
+    return [...list];
+  }
+  if (Array.isArray(targetKelas) && !targetKelas.length) return [];
+  return list.filter((k) =>
+    typeof matchTugasKelas === "function"
+      ? matchTugasKelas(k, targetKelas)
+      : (Array.isArray(targetKelas) ? targetKelas.includes(k) : targetKelas === k)
+  );
+}
+
+function formatTugasTargetBadge(targetKelas, allKelas = null) {
+  const list = allKelas || getSortedTugasKelasList();
+  if (!targetKelas || (typeof targetKelas === "string" && /^semua$/i.test(targetKelas.trim()))) {
+    return { short: "Semua kelas", title: list.join(", ") || "Semua kelas", isMulti: true };
+  }
+  const matched = getTugasTargetKelasList(targetKelas, list);
+  if (list.length > 1 && matched.length === list.length) {
+    return { short: "Semua kelas", title: matched.join(", "), isMulti: true };
+  }
+  if (matched.length > 1) {
+    return { short: `${matched.length} kelas`, title: matched.join(", "), isMulti: true };
+  }
+  return { short: matched[0] || String(targetKelas), title: matched[0] || String(targetKelas), isMulti: false };
+}
+
+function ensureAdminTugasPickerStyles() {
+  if (document.getElementById("tg_kls_picker_style")) return;
+  const st = document.createElement("style");
+  st.id = "tg_kls_picker_style";
+  st.textContent = `
+    .tg-kls-grid {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+    .tg-kls-chip {
+      position: relative;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      padding: 7px 14px;
+      border-radius: 999px;
+      border: 1.5px solid var(--border);
+      background: var(--surface, #fff);
+      color: var(--text-muted);
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      user-select: none;
+      margin: 0;
+      transition: all 0.15s ease;
+    }
+    .tg-kls-chip:hover {
+      border-color: var(--primary, #0284c7);
+      color: var(--text);
+    }
+    .tg-kls-chip input[type="checkbox"] {
+      position: absolute;
+      opacity: 0;
+      width: 0;
+      height: 0;
+      margin: 0;
+      pointer-events: none;
+    }
+    .tg-kls-chip.is-checked {
+      border-color: var(--primary, #0284c7);
+      background: var(--primary-soft, #e0f2fe);
+      color: var(--primary, #0284c7);
+      font-weight: 700;
+    }
+  `;
+  document.head.appendChild(st);
+}
+
+function syncTugasKelasPickerUI() {
+  document.querySelectorAll(".tg-kls-cb").forEach((cb) => {
+    const chip = cb.closest(".tg-kls-chip");
+    if (chip) chip.classList.toggle("is-checked", cb.checked);
+  });
+}
+
 function pTugas() {
   D.tugas = getTugasList();
   hydrateAdminTugasSubsCache();
@@ -134,15 +230,7 @@ function pTugas() {
 
   /* LEVEL 1: Pilih Kelas (Konsisten dengan Absensi & Data Siswa) */
   if (!curTugasKls && !curTugasId) {
-    const klsList = [...(typeof getKelasList === "function" ? getKelasList() : D.daftar_kelas || [])].sort((a, b) => {
-      if (typeof getKelasMeta === "function") {
-        const ma = getKelasMeta(a);
-        const mb = getKelasMeta(b);
-        if (ma.order !== mb.order) return ma.order - mb.order;
-        return ma.clean.localeCompare(mb.clean, "id", { numeric: true });
-      }
-      return String(a).localeCompare(String(b), "id", { numeric: true });
-    });
+    const klsList = getSortedTugasKelasList();
 
     const cards = klsList.map((k, idx) => {
       const safeK = esc(k).replace(/'/g, "\\'");
@@ -181,6 +269,7 @@ function pTugas() {
           ${ICON_SEARCH}
           <input type="text" class="crud-search-input" placeholder="Cari nama kelas..." oninput="onCrudSearch(this.value)" />
         </div>
+        <button class="crud-btn-add" onclick="bukaTugas('__new__','edit')">${ICON_PLUS} Buat Tugas</button>
       </div>
       <div class="crud-card-list">
         ${cards || `<div class="crud-empty">Belum ada kelas. Tambahkan kelas terlebih dahulu di menu <b>Data Siswa</b>.</div>`}
@@ -198,28 +287,37 @@ function pTugas() {
       !curTugasKls || (typeof matchTugasKelas === "function" ? matchTugasKelas(curTugasKls, t.kelas) : t.kelas === curTugasKls)
     );
 
-    const cards = tugasInKelas.map((t) => {
+    const renderTugasCard = (t) => {
       const subs = tugasSubCache.filter((s) =>
         s.tugas_id === t.id && (!curTugasKls || String(s.kelas || "").toLowerCase() === String(curTugasKls).toLowerCase())
       );
       const gradedCount = subs.filter((s) => s.nilai !== null && s.nilai !== undefined).length;
       const ungradedCount = subs.length - gradedCount;
+      const isPub = t.published !== false;
       const safeId = esc(t.id).replace(/'/g, "\\'");
-      const pubBadge = t.published === false
-        ? `<span class="badge" style="background:#f1f5f9;color:var(--text-muted)">Draft</span>`
+      const pubBadge = !isPub
+        ? `<span style="padding:1px 7px;border-radius:999px;font-size:10.5px;font-weight:700;background:#fffbeb;color:#b45309;border:1px solid #fde68a;white-space:nowrap">Draft</span>`
         : "";
+      const targetInfo = formatTugasTargetBadge(t.kelas);
+      const row1Parts = [
+        `${subs.length} terkumpul`,
+        ungradedCount === 0 && subs.length ? "Semua dinilai" : "",
+      ].filter(Boolean).join(" · ");
 
       return `
-        <div class="crud-card has-thumb" style="cursor:pointer" onclick="bukaTugas('${safeId}','submissions')">
-          <div class="crud-thumb" style="background:#e0f2fe;color:#0369a1;font-size:24px">📝</div>
+        <div class="crud-card has-thumb" style="cursor:pointer;${isPub ? "" : "border-style:dashed;background:var(--bg)"}" onclick="bukaTugas('${safeId}','submissions')">
+          <div class="crud-thumb" style="background:#e0f2fe;color:#0369a1;font-size:24px;${isPub ? "" : "opacity:0.85"}">📝</div>
           <div class="crud-card-main">
-            <div class="crud-card-left">
+            <div class="crud-card-left" style="min-width:0">
               <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
-                <h3 class="crud-card-title">${esc(t.judul)}</h3>
+                <h3 class="crud-card-title" style="margin:0">${esc(t.judul)}</h3>
                 ${pubBadge}
                 ${ungradedCount > 0 ? `<span title="${ungradedCount} belum dinilai" style="min-width:20px;height:20px;padding:0 6px;border-radius:999px;background:var(--primary);color:#fff;font-size:11.5px;font-weight:700;display:inline-flex;align-items:center;justify-content:center;line-height:1">${ungradedCount}</span>` : ""}
               </div>
-              <div class="crud-card-sub">Tenggat: ${esc(formatDeadline(t.deadline))} · ${subs.length} terkumpul${ungradedCount === 0 && subs.length ? " · semua dinilai" : ""}</div>
+              <div style="margin-top:4px;font-size:12.5px;font-weight:600;color:var(--text-muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap">
+                ${esc(row1Parts)}${targetInfo.isMulti ? ` · <span title="${esc(targetInfo.title)}" style="color:var(--primary)">${esc(targetInfo.short)}</span>` : ""}
+              </div>
+              <div style="margin-top:2px;font-size:11.5px;color:#94a3b8;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">Batas pengumpulan: ${esc(formatDeadline(t.deadline))}</div>
             </div>
             <div class="crud-actions" onclick="event.stopPropagation()">
               <div class="crud-menu-wrap">
@@ -233,7 +331,19 @@ function pTugas() {
             </div>
           </div>
         </div>`;
-    }).join("");
+    };
+
+    const pubTugas = tugasInKelas.filter((t) => t.published !== false);
+    const draftTugas = tugasInKelas.filter((t) => t.published === false);
+    const cardParts = [];
+    if (pubTugas.length) cardParts.push(pubTugas.map(renderTugasCard).join(""));
+    if (draftTugas.length) {
+      cardParts.push(
+        `<div style="grid-column:1/-1;display:flex;align-items:center;gap:8px;margin-top:${pubTugas.length ? "10px" : "0"};padding:2px 2px 0;font-size:12px;font-weight:700;color:var(--text-muted);letter-spacing:0.02em">Draft (${draftTugas.length})</div>`
+      );
+      cardParts.push(draftTugas.map(renderTugasCard).join(""));
+    }
+    const cards = cardParts.join("");
 
     return `
       ${renderBreadcrumb([
@@ -256,7 +366,7 @@ function pTugas() {
   /* LEVEL 3A: Form Buat / Edit Tugas */
   const isNew = curTugasId === "__new__";
   const item = isNew
-    ? { id: "", judul: "", deskripsi: "", kelas: curTugasKls || "Semua", deadline: "", published: true }
+    ? { id: "", judul: "", deskripsi: "", kelas: curTugasKls ? [curTugasKls] : [], deadline: "", published: true }
     : getTugasList().find((x) => x.id === curTugasId);
   if (!item) {
     curTugasId = null;
@@ -264,21 +374,45 @@ function pTugas() {
   }
 
   if (tugasViewMode === "edit") {
+    ensureAdminTugasPickerStyles();
+    const allKelas = getSortedTugasKelasList();
+    const selectedSet = new Set(getTugasTargetKelasList(item.kelas, allKelas));
+    const editCrumbs = curTugasKls
+      ? [
+          { label: "Tugas", onClick: "curTugasKls=null;curTugasId=null;draw()" },
+          { label: klsLabel, onClick: "curTugasId=null;draw()" },
+          { label: isNew ? "Buat Tugas Baru" : `Edit: ${item.judul}` }
+        ]
+      : [
+          { label: "Tugas", onClick: "curTugasKls=null;curTugasId=null;draw()" },
+          { label: isNew ? "Buat Tugas Baru" : `Edit: ${item.judul}` }
+        ];
+
     return `
-      ${renderBreadcrumb([
-        { label: "Tugas", onClick: "curTugasKls=null;curTugasId=null;draw()" },
-        { label: klsLabel, onClick: "curTugasId=null;draw()" },
-        { label: isNew ? "Buat Tugas Baru" : `Edit: ${item.judul}` }
-      ])}
+      ${renderBreadcrumb(editCrumbs)}
       <div class="panel">
         <label style="margin-top:0">Judul Tugas</label>
-        <input id="tg_judul" type="text" value="${esc(item.judul)}" placeholder="Contoh: Tugas 1 — Latihan Soal GLBB" />
+        <input id="tg_judul" type="text" value="${esc(item.judul)}" placeholder="Tulis judul tugas..." />
 
-        <label>Tenggat Waktu (Opsional)</label>
+        <label>Target Kelas</label>
+        ${allKelas.length ? `
+          <div class="tg-kls-grid">
+            ${allKelas.map((k) => {
+              const checked = selectedSet.has(k);
+              return `
+                <label class="tg-kls-chip${checked ? " is-checked" : ""}">
+                  <input type="checkbox" class="tg-kls-cb" value="${esc(k)}" ${checked ? "checked" : ""} onchange="isDirty=true;syncTugasKelasPickerUI()" />
+                  <span>${esc(k)}</span>
+                </label>`;
+            }).join("")}
+          </div>
+        ` : `<div style="font-size:13px;color:var(--text-muted)">Belum ada kelas terdaftar (otomatis untuk Semua Kelas).</div>`}
+
+        <label>Batas Pengumpulan (Opsional)</label>
         <input id="tg_deadline" type="datetime-local" value="${esc(item.deadline || "")}" />
 
         <label>Instruksi / Deskripsi Tugas</label>
-        <textarea id="tg_desc" style="min-height:140px" placeholder="Jelaskan soal atau instruksi pengerjaan (misal: Kerjakan halaman 24 no 1–5 di buku tulis, lalu foto atau gabung jadi PDF).">${esc(item.deskripsi || "")}</textarea>
+        <textarea id="tg_desc" style="min-height:140px" placeholder="Tulis instruksi atau soal tugas...">${esc(item.deskripsi || "")}</textarea>
 
         <label style="display:flex;align-items:center;gap:8px;cursor:pointer;margin-top:14px;font-weight:600">
           <input id="tg_pub" type="checkbox" ${item.published !== false ? "checked" : ""} style="width:auto" />
@@ -349,19 +483,26 @@ function pTugas() {
     return `<span data-tg-not-search="${searchStr}" class="badge" style="background:var(--bg);color:var(--text-muted);${match ? "" : "display:none"}">${esc(x.nama)} (${esc(x.kelas)})</span>`;
   }).join("");
 
-  const totalSiswaKls = curTugasKls ? ((D.kelas_siswa && D.kelas_siswa[curTugasKls]) || []).length : 0;
+  const totalSiswaKls = kelasPool.reduce((acc, k) => acc + (((D.kelas_siswa && D.kelas_siswa[k]) || []).length), 0);
+  const targetDetail = formatTugasTargetBadge(item.kelas);
+  const subCrumbs = curTugasKls
+    ? [
+        { label: "Tugas", onClick: "curTugasKls=null;curTugasId=null;draw()" },
+        { label: klsLabel, onClick: "curTugasId=null;draw()" },
+        { label: item.judul }
+      ]
+    : [
+        { label: "Tugas", onClick: "curTugasKls=null;curTugasId=null;draw()" },
+        { label: item.judul }
+      ];
 
   return `
-    ${renderBreadcrumb([
-      { label: "Tugas", onClick: "curTugasKls=null;curTugasId=null;draw()" },
-      { label: klsLabel, onClick: "curTugasId=null;draw()" },
-      { label: item.judul }
-    ])}
+    ${renderBreadcrumb(subCrumbs)}
     <div class="panel" style="margin-bottom:16px;padding:18px 20px">
       <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap">
         <div>
           <h3 style="margin:0 0 4px;font-size:18px">${esc(item.judul)}</h3>
-          <div style="font-size:13px;color:var(--text-muted)">Tenggat: ${esc(formatDeadline(item.deadline))} · <b>${subsInKelas.length}${totalSiswaKls ? ` / ${totalSiswaKls}` : ""}</b> mengumpulkan</div>
+          <div style="font-size:13px;color:var(--text-muted)">Batas pengumpulan: ${esc(formatDeadline(item.deadline))} · <b>${subsInKelas.length}${totalSiswaKls ? ` / ${totalSiswaKls}` : ""}</b> mengumpulkan${targetDetail.isMulti ? ` · <span title="${esc(targetDetail.title)}">Target: <b>${esc(targetDetail.short)}</b></span>` : ""}</div>
         </div>
         <div class="row" style="gap:8px">
           <button type="button" class="btn sm ghost" onclick="loadTugasSubmissions(true)">↻ Refresh</button>
@@ -409,16 +550,33 @@ function saveTugasForm() {
   const deskripsi = ($("#tg_desc").value || "").trim();
   const published = $("#tg_pub").checked;
 
+  const allCbs = Array.from(document.querySelectorAll(".tg-kls-cb"));
+  let kelasVal = curTugasKls || "Semua";
+  if (allCbs.length) {
+    const picked = allCbs.filter((cb) => cb.checked).map((cb) => cb.value);
+    if (!picked.length) return toast("Pilih minimal satu kelas target");
+    if (allCbs.length > 1 && picked.length === allCbs.length) {
+      kelasVal = "Semua";
+    } else if (picked.length === 1) {
+      kelasVal = picked[0];
+    } else {
+      kelasVal = picked;
+    }
+  }
+
   D.tugas = getTugasList();
   if (curTugasId === "__new__") {
     const newId = "tg_" + Date.now();
-    D.tugas.unshift({ id: newId, judul, kelas: curTugasKls || "Semua", deadline, deskripsi, published, createdAt: Date.now() });
+    D.tugas.unshift({ id: newId, judul, kelas: kelasVal, deadline, deskripsi, published, createdAt: Date.now() });
     curTugasId = newId;
   } else {
     const idx = D.tugas.findIndex((x) => x.id === curTugasId);
     if (idx !== -1) {
-      D.tugas[idx] = { ...D.tugas[idx], judul, kelas: D.tugas[idx].kelas || curTugasKls || "Semua", deadline, deskripsi, published };
+      D.tugas[idx] = { ...D.tugas[idx], judul, kelas: kelasVal, deadline, deskripsi, published };
     }
+  }
+  if (curTugasKls && typeof matchTugasKelas === "function" && !matchTugasKelas(curTugasKls, kelasVal)) {
+    curTugasKls = null;
   }
   tugasViewMode = "submissions";
   isDirty = false;
@@ -595,6 +753,50 @@ function ensureAdminTugasGradeStyles() {
       flex-direction: column;
       gap: 10px;
     }
+    .tg-grade-status {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      margin-top: 6px;
+      padding: 3px 10px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 700;
+      line-height: 1.3;
+    }
+    .tg-grade-status.graded {
+      background: #dcfce7;
+      color: #15803d;
+      border: 1px solid #bbf7d0;
+    }
+    .tg-grade-status.pending {
+      background: #fef3c7;
+      color: #b45309;
+      border: 1px solid #fde68a;
+    }
+    .tg-grade-status.dirty {
+      background: #ffedd5;
+      color: #c2410c;
+      border: 1px solid #fed7aa;
+    }
+    .tg-auto-next-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin: 0;
+      font-size: 12.5px;
+      font-weight: 600;
+      color: var(--text-muted);
+      cursor: pointer;
+      user-select: none;
+    }
+    .tg-auto-next-row input[type="checkbox"] {
+      width: 15px;
+      height: 15px;
+      margin: 0;
+      accent-color: var(--primary, #0284c7);
+      cursor: pointer;
+    }
     @media (max-width: 860px) {
       .tg-split-overlay {
         grid-template-columns: 1fr;
@@ -752,6 +954,39 @@ function closeGradeTugasModal() {
   removeGradeTugasModalEl();
   tgModalQueueMode = "task";
   tgDashboardQueueIds = [];
+  if (typeof AdminAutoSync !== "undefined") AdminAutoSync.flushPending();
+}
+
+const TG_AUTO_NEXT_KEY = "fk_tg_auto_next_v1";
+
+function getTugasAutoNextPref() {
+  try { return localStorage.getItem(TG_AUTO_NEXT_KEY) === "1"; } catch { return false; }
+}
+
+function setTugasAutoNextPref(val) {
+  try { localStorage.setItem(TG_AUTO_NEXT_KEY, val ? "1" : "0"); } catch {}
+}
+
+function buildGradeStatusBadgeHtml(state) {
+  if (state === "dirty") {
+    return `<span class="tg-grade-status dirty">Belum disimpan</span>`;
+  }
+  if (state === "graded") {
+    return `<span class="tg-grade-status graded">✓ Sudah dinilai</span>`;
+  }
+  return `<span class="tg-grade-status pending">Belum dinilai</span>`;
+}
+
+function syncGradeModalDirtyState() {
+  const base = window._tgGradeBaseline;
+  const slot = document.getElementById("tg_grade_status_slot");
+  const nilaiEl = document.getElementById("gr_nilai");
+  const catEl = document.getElementById("gr_catatan");
+  if (!base || !slot || !nilaiEl || !catEl) return;
+  const curNilai = String(nilaiEl.value ?? "").trim();
+  const curCat = String(catEl.value ?? "");
+  const isDirtyNow = curNilai !== base.nilai || curCat !== base.catatan;
+  slot.innerHTML = buildGradeStatusBadgeHtml(isDirtyNow ? "dirty" : (base.graded ? "graded" : "pending"));
 }
 
 function openGradeTugasModal(subId, mode = "") {
@@ -777,9 +1012,17 @@ function openGradeTugasModal(subId, mode = "") {
   const curIdx = queue.findIndex((s) => s.id === sub.id);
   const prevSub = curIdx > 0 ? queue[curIdx - 1] : null;
   const nextSub = curIdx >= 0 && curIdx < queue.length - 1 ? queue[curIdx + 1] : null;
-  const nextUngraded = queue.find((s, i) => i > curIdx && (s.nilai === null || s.nilai === undefined))
-    || queue.find((s) => s.id !== sub.id && (s.nilai === null || s.nilai === undefined))
-    || nextSub;
+
+  const isGraded = sub.nilai !== null && sub.nilai !== undefined;
+  const savedNilaiStr = isGraded ? String(sub.nilai) : "";
+  const savedCatatan = String(sub.catatan_guru || "");
+  window._tgGradeBaseline = {
+    subId: sub.id,
+    nilai: savedNilaiStr,
+    catatan: savedCatatan,
+    graded: isGraded,
+    gradedAt: sub.graded_at || null,
+  };
 
   const files = Array.isArray(sub.files) ? sub.files : [];
   tgViewerState = { files, index: 0, zoom: 1, rotate: 0 };
@@ -801,14 +1044,14 @@ function openGradeTugasModal(subId, mode = "") {
       }).join("")}
     </div>` : "";
 
-  const safeSubId = esc(sub.id).replace(/'/g, "\'");
-  const safeNextId = nextUngraded ? esc(nextUngraded.id).replace(/'/g, "\'") : "";
+  const safeSubId = esc(sub.id).replace(/'/g, "\\'");
   const prevBtnHtml = prevSub
-    ? `<button type="button" class="btn sm ghost" title="Siswa sebelumnya" onclick="openGradeTugasModal('${esc(prevSub.id).replace(/'/g, "\'")}')">‹</button>`
+    ? `<button type="button" class="btn sm ghost" title="Siswa sebelumnya" onclick="openGradeTugasModal('${esc(prevSub.id).replace(/'/g, "\\'")}')">‹</button>`
     : `<button type="button" class="btn sm ghost" disabled>‹</button>`;
   const nextBtnHtml = nextSub
-    ? `<button type="button" class="btn sm ghost" title="Siswa berikutnya" onclick="openGradeTugasModal('${esc(nextSub.id).replace(/'/g, "\'")}')">›</button>`
+    ? `<button type="button" class="btn sm ghost" title="Siswa berikutnya" onclick="openGradeTugasModal('${esc(nextSub.id).replace(/'/g, "\\'")}')">›</button>`
     : `<button type="button" class="btn sm ghost" disabled>›</button>`;
+  const autoNextChecked = getTugasAutoNextPref();
 
   const el = document.createElement("div");
   el.id = "grade_tugas_modal";
@@ -854,6 +1097,7 @@ function openGradeTugasModal(subId, mode = "") {
             const tTitle = tObj ? tObj.judul : (sub.tugas_id || "Tugas");
             return `<div style="font-size:12.5px;font-weight:600;color:var(--primary);margin-top:3px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(tTitle)}</div>`;
           })() : ""}
+          <div id="tg_grade_status_slot">${buildGradeStatusBadgeHtml(isGraded ? "graded" : "pending")}</div>
         </div>
       </div>
 
@@ -861,18 +1105,21 @@ function openGradeTugasModal(subId, mode = "") {
         ${sub.catatan_siswa ? `<div style="padding:10px 12px;background:var(--bg);border:1px solid var(--border);border-radius:10px;font-size:13px;margin-bottom:14px"><b>Catatan siswa:</b> ${esc(sub.catatan_siswa)}</div>` : ""}
 
         <label style="margin-top:0">Nilai (0–100)</label>
-        <input id="gr_nilai" type="number" min="0" max="100" value="${sub.nilai !== null && sub.nilai !== undefined ? esc(sub.nilai) : ""}" placeholder="0–100" />
+        <input id="gr_nilai" type="number" min="0" max="100" value="${esc(savedNilaiStr)}" placeholder="0–100" oninput="syncGradeModalDirtyState()" />
 
         <label>Catatan Guru (Opsional)</label>
-        <textarea id="gr_catatan" style="min-height:110px" placeholder="Tulis catatan untuk siswa...">${esc(sub.catatan_guru || "")}</textarea>
+        <textarea id="gr_catatan" style="min-height:110px" placeholder="Tulis catatan untuk siswa..." oninput="syncGradeModalDirtyState()">${esc(savedCatatan)}</textarea>
       </div>
 
       <div class="tg-split-side-foot">
+        ${queue.length > 1 ? `
+          <label class="tg-auto-next-row">
+            <input type="checkbox" id="gr_auto_next" ${autoNextChecked ? "checked" : ""} onchange="setTugasAutoNextPref(this.checked)" />
+            <span>Lanjut otomatis setelah simpan</span>
+          </label>` : ""}
         <div style="display:flex;gap:8px">
-          <button type="button" class="btn ${nextUngraded ? "ghost" : ""}" id="gr_save_btn" style="flex:1;justify-content:center;white-space:nowrap" onclick="simpanNilaiTugas('${safeSubId}', '')">Simpan</button>
-          ${nextUngraded
-            ? `<button type="button" class="btn" id="gr_save_next_btn" style="flex:1.5;justify-content:center;white-space:nowrap" onclick="simpanNilaiTugas('${safeSubId}', '${safeNextId}')">Simpan &amp; Lanjut</button>`
-            : ""}
+          <button type="button" class="btn ghost" id="gr_cancel_btn" style="flex:1;justify-content:center;white-space:nowrap" onclick="closeGradeTugasModal()">Batal</button>
+          <button type="button" class="btn" id="gr_save_btn" style="flex:1.5;justify-content:center;white-space:nowrap" onclick="simpanNilaiTugas('${safeSubId}')">Simpan</button>
         </div>
       </div>
     </div>`;
@@ -883,6 +1130,11 @@ function openGradeTugasModal(subId, mode = "") {
   window._tgSplitKeyHandler = (ev) => {
     if (ev.key === "Escape") {
       closeGradeTugasModal();
+      return;
+    }
+    if ((ev.ctrlKey || ev.metaKey) && ev.key === "Enter") {
+      ev.preventDefault();
+      simpanNilaiTugas(sub.id);
       return;
     }
     const tag = (document.activeElement && document.activeElement.tagName || "").toLowerCase();
@@ -896,37 +1148,97 @@ function openGradeTugasModal(subId, mode = "") {
   if (nilaiInput) nilaiInput.focus();
 }
 
-async function simpanNilaiTugas(subId, nextSubId = "") {
+async function simpanNilaiTugas(subId) {
   const btn = document.getElementById("gr_save_btn");
-  const nextBtn = document.getElementById("gr_save_next_btn");
-  const nilaiRaw = document.getElementById("gr_nilai").value;
-  const catatanGuru = document.getElementById("gr_catatan").value;
-  if (btn) btn.disabled = true;
-  if (nextBtn) nextBtn.disabled = true;
-  const activeBtn = nextSubId && nextBtn ? nextBtn : btn;
-  const prevText = activeBtn ? activeBtn.textContent : "";
-  if (activeBtn) activeBtn.textContent = "Menyimpan...";
+  const cancelBtn = document.getElementById("gr_cancel_btn");
+  const nilaiEl = document.getElementById("gr_nilai");
+  const catEl = document.getElementById("gr_catatan");
+  if (!nilaiEl || !catEl) return;
+
+  const nilaiRaw = String(nilaiEl.value ?? "").trim();
+  const catatanGuru = String(catEl.value ?? "");
+  let nilaiNum = null;
+  if (nilaiRaw !== "") {
+    nilaiNum = Number(nilaiRaw);
+    if (!Number.isFinite(nilaiNum) || nilaiNum < 0 || nilaiNum > 100) {
+      toast("Nilai harus di antara 0 sampai 100");
+      nilaiEl.focus();
+      return;
+    }
+  }
+
+  if (btn) {
+    btn.disabled = true;
+    btn.textContent = "Menyimpan...";
+  }
+  if (cancelBtn) cancelBtn.disabled = true;
+
   try {
-    const res = await TugasAPI.grade(subId, nilaiRaw === "" ? null : Number(nilaiRaw), catatanGuru);
+    const res = await TugasAPI.grade(subId, nilaiNum, catatanGuru);
+    let updatedSub = null;
     if (res.submission) {
       const idx = tugasSubCache.findIndex((s) => s.id === subId);
       if (idx !== -1) {
         tugasSubCache[idx] = res.submission;
         saveAdminTugasSubsCache(tugasSubCache);
       }
-    }
-    draw();
-    toast("Nilai tugas tersimpan");
-    if (nextSubId && tugasSubCache.some((s) => s.id === nextSubId)) {
-      openGradeTugasModal(nextSubId);
+      updatedSub = res.submission;
     } else {
-      closeGradeTugasModal();
+      updatedSub = tugasSubCache.find((s) => s.id === subId) || null;
+    }
+
+    draw();
+
+    const namaSiswa = updatedSub && updatedSub.nama ? updatedSub.nama : "Siswa";
+    const autoNextEl = document.getElementById("gr_auto_next");
+    const shouldAutoNext = autoNextEl ? !!autoNextEl.checked : getTugasAutoNextPref();
+
+    const queue = updatedSub ? getActiveTugasQueueForModal(updatedSub) : [];
+    const curIdx = queue.findIndex((s) => s.id === subId);
+    const nextUngraded =
+      queue.find((s, i) => i > curIdx && (s.nilai === null || s.nilai === undefined)) ||
+      queue.find((s) => s.id !== subId && (s.nilai === null || s.nilai === undefined));
+
+    const msgBase =
+      nilaiNum !== null
+        ? `✓ Nilai ${namaSiswa} (${nilaiNum}) tersimpan`
+        : `Nilai ${namaSiswa} dikosongkan`;
+
+    if (shouldAutoNext && nextUngraded && tugasSubCache.some((s) => s.id === nextUngraded.id)) {
+      toast(msgBase);
+      openGradeTugasModal(nextUngraded.id);
+      return;
+    }
+
+    // Tetap di siswa saat ini & tampilkan konfirmasi visual langsung di panel
+    const isNowGraded = nilaiNum !== null;
+    window._tgGradeBaseline = {
+      subId,
+      nilai: isNowGraded ? String(nilaiNum) : "",
+      catatan: catatanGuru,
+      graded: isNowGraded,
+      gradedAt: (updatedSub && updatedSub.graded_at) || Date.now(),
+    };
+    const slot = document.getElementById("tg_grade_status_slot");
+    if (slot) {
+      slot.innerHTML = buildGradeStatusBadgeHtml(isNowGraded ? "graded" : "pending");
+    }
+
+    const allDone = queue.length > 1 && queue.every((s) => s && s.nilai !== null && s.nilai !== undefined);
+    toast(shouldAutoNext && allDone ? `${msgBase} — semua sudah dinilai!` : msgBase);
+
+    if (cancelBtn) cancelBtn.disabled = false;
+    if (btn) {
+      btn.disabled = false;
+      btn.textContent = "Simpan";
     }
   } catch (e) {
     toast(e.message || "Gagal menyimpan nilai");
-    if (btn) btn.disabled = false;
-    if (nextBtn) nextBtn.disabled = false;
-    if (activeBtn) activeBtn.textContent = prevText;
+    if (btn) {
+      btn.disabled = false;
+      btn.textContent = "Simpan";
+    }
+    if (cancelBtn) cancelBtn.disabled = false;
   }
 }
 

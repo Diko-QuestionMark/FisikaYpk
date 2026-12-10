@@ -156,7 +156,7 @@ let studentAccountsCache = [];
 let studentAccountsLoaded = false;
 let studentAccountsLoading = false;
 
-async function loadStudentAccounts(force = false) {
+async function loadStudentAccounts(force = false, silent = false) {
   if (studentAccountsLoading || (studentAccountsLoaded && !force)) return;
   if (typeof StudentAuth === "undefined") return;
   studentAccountsLoading = true;
@@ -167,7 +167,7 @@ async function loadStudentAccounts(force = false) {
     studentAccountsCache = [];
   } finally {
     studentAccountsLoading = false;
-    if (tab === "siswa" && curMasterKls) draw();
+    if (!silent && tab === "siswa" && curMasterKls) draw();
   }
 }
 
@@ -186,6 +186,7 @@ async function resetAkunSiswa(email, nama) {
 function closePromoteModal() {
   const el = document.getElementById("promote_kelas_modal");
   if (el) el.remove();
+  if (typeof AdminAutoSync !== "undefined") AdminAutoSync.flushPending();
 }
 
 function openPromoteKelasModal(fromKls) {
