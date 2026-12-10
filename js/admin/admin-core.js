@@ -609,16 +609,16 @@ function pDashboard() {
     .slice(0, 30);
 
   const tabIcon = (key) => (TABS.find((t) => t[0] === key)?.[1] || "")
-    .replace('width="18" height="18"', 'width="32" height="32"')
-    .replace('stroke-width="1.9"', 'stroke-width="1.65"');
+    .replace('width="18" height="18"', 'width="26" height="26"')
+    .replace('stroke-width="1.9"', 'stroke-width="1.7"');
 
   const statCard = (label, val, sub, onClick, iconKey) => `
-    <button type="button" onclick="${onClick}" style="text-align:left;padding:16px 18px;border-radius:14px;background:var(--surface);border:1px solid var(--border);cursor:pointer;display:flex;align-items:center;gap:16px;font:inherit;transition:border-color 0.15s ease">
+    <button type="button" onclick="${onClick}" style="width:100%;min-width:0;box-sizing:border-box;text-align:left;padding:14px;border-radius:14px;background:var(--surface);border:1px solid var(--border);cursor:pointer;display:flex;align-items:center;gap:12px;font:inherit;overflow:hidden;transition:border-color 0.15s ease">
       <span style="color:var(--text-muted);display:inline-flex;align-items:center;justify-content:center;flex-shrink:0" aria-hidden="true">${tabIcon(iconKey)}</span>
-      <span style="min-width:0;display:flex;flex-direction:column;gap:3px">
-        <span style="font-size:12.5px;font-weight:700;color:var(--text-muted)">${esc(label)}</span>
-        <span style="font-size:26px;font-weight:800;line-height:1.15;color:var(--text)">${esc(String(val))}</span>
-        <span style="font-size:12px;color:var(--text-muted)">${esc(sub)}</span>
+      <span style="min-width:0;flex:1;display:flex;flex-direction:column;gap:2px">
+        <span style="font-size:12.5px;font-weight:700;color:var(--text-muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(label)}</span>
+        <span style="font-size:24px;font-weight:800;line-height:1.15;color:var(--text)">${esc(String(val))}</span>
+        <span style="font-size:11.5px;color:var(--text-muted);line-height:1.3;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(sub)}</span>
       </span>
     </button>`;
 
@@ -677,26 +677,26 @@ function pDashboard() {
       </div>
     </div>
 
-    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px;margin-bottom:16px">
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(140px,100%),1fr));gap:10px;margin-bottom:16px;max-width:100%;box-sizing:border-box">
       ${statCard("Materi", materiCount, "Bahan ajar aktif", "switchTab('materi')", "materi")}
       ${statCard("Quiz & Ujian", quizCount + ujianCount, `${quizCount} quiz · ${ujianCount} ujian`, "switchTab('quiz')", "quiz")}
       ${statCard("Tugas", tugasCount, pendingSubs.length ? `${pendingSubs.length} perlu dinilai` : "Semua dinilai", "switchTab('tugas')", "tugas")}
       ${statCard("Siswa", siswaCount, `${kelasKeys.length} kelas terdaftar`, "switchTab('siswa')", "siswa")}
     </div>
 
-    <div class="form-grid-2" style="align-items:start">
-      <div class="panel" style="margin-bottom:0">
+    <div class="form-grid-2" style="align-items:start;min-width:0;max-width:100%">
+      <div class="panel" style="margin-bottom:0;min-width:0;max-width:100%;box-sizing:border-box;overflow:hidden">
         <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:12px">
           <h3 style="margin:0;font-size:15.5px;display:inline-flex;align-items:center;gap:8px">Tugas Perlu Dinilai ${pendingSubs.length ? `<span style="min-width:20px;height:20px;padding:0 6px;border-radius:999px;background:var(--primary);color:#fff;font-size:11.5px;font-weight:700;display:inline-flex;align-items:center;justify-content:center;line-height:1">${pendingSubs.length}</span>` : ""}</h3>
         </div>
-        <div style="display:flex;flex-direction:column;gap:8px;max-height:clamp(360px,54vh,540px);overflow-y:auto;padding-right:4px">${pendingHtml}</div>
+        <div style="display:flex;flex-direction:column;gap:8px;max-height:clamp(360px,54vh,540px);overflow-y:auto;padding-right:2px">${pendingHtml}</div>
       </div>
 
-      <div class="panel" style="margin-bottom:0">
+      <div class="panel" style="margin-bottom:0;min-width:0;max-width:100%;box-sizing:border-box;overflow:hidden">
         <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:12px">
           <h3 style="margin:0;font-size:15.5px">Nilai Quiz &amp; Ujian Terbaru</h3>
         </div>
-        <div style="display:flex;flex-direction:column;gap:8px;max-height:clamp(360px,54vh,540px);overflow-y:auto;padding-right:4px">${nilaiHtml}</div>
+        <div style="display:flex;flex-direction:column;gap:8px;max-height:clamp(360px,54vh,540px);overflow-y:auto;padding-right:2px">${nilaiHtml}</div>
       </div>
     </div>
   `;

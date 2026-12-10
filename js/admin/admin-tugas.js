@@ -299,9 +299,9 @@ function pTugas() {
         ? `<span style="padding:1px 7px;border-radius:999px;font-size:10.5px;font-weight:700;background:#fffbeb;color:#b45309;border:1px solid #fde68a;white-space:nowrap">Draft</span>`
         : "";
       const targetInfo = formatTugasTargetBadge(t.kelas);
-      const row1Parts = [
-        `${subs.length} terkumpul`,
-        ungradedCount === 0 && subs.length ? "Semua dinilai" : "",
+      const secondaryParts = [
+        targetInfo.isMulti ? `<span title="${esc(targetInfo.title)}" style="color:var(--primary);font-weight:600">${esc(targetInfo.short)}</span>` : "",
+        ungradedCount === 0 && subs.length ? `<span style="color:#15803d;font-weight:600">Semua dinilai</span>` : "",
       ].filter(Boolean).join(" · ");
 
       return `
@@ -314,10 +314,8 @@ function pTugas() {
                 ${pubBadge}
                 ${ungradedCount > 0 ? `<span title="${ungradedCount} belum dinilai" style="min-width:20px;height:20px;padding:0 6px;border-radius:999px;background:var(--primary);color:#fff;font-size:11.5px;font-weight:700;display:inline-flex;align-items:center;justify-content:center;line-height:1">${ungradedCount}</span>` : ""}
               </div>
-              <div style="margin-top:4px;font-size:12.5px;font-weight:600;color:var(--text-muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap">
-                ${esc(row1Parts)}${targetInfo.isMulti ? ` · <span title="${esc(targetInfo.title)}" style="color:var(--primary)">${esc(targetInfo.short)}</span>` : ""}
-              </div>
-              <div style="margin-top:2px;font-size:11.5px;color:#94a3b8;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">Batas pengumpulan: ${esc(formatDeadline(t.deadline))}</div>
+              <div style="margin-top:4px;font-size:12px;color:var(--text-muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap">Batas pengumpulan: ${esc(formatDeadline(t.deadline))}</div>
+              ${secondaryParts ? `<div style="margin-top:2px;font-size:11.5px;color:#94a3b8">${secondaryParts}</div>` : ""}
             </div>
             <div class="crud-actions" onclick="event.stopPropagation()">
               <div class="crud-menu-wrap">
@@ -743,6 +741,8 @@ function ensureAdminTugasGradeStyles() {
       flex: 1;
       overflow-y: auto;
       padding: 16px 18px;
+      display: flex;
+      flex-direction: column;
     }
     .tg-split-side-foot {
       padding: 14px 18px;
@@ -797,15 +797,185 @@ function ensureAdminTugasGradeStyles() {
       accent-color: var(--primary, #0284c7);
       cursor: pointer;
     }
+    .tg-split-stage-wrap {
+      flex: 1;
+      min-height: 0;
+      display: flex;
+      flex-direction: column;
+      position: relative;
+      background: #0b1220;
+    }
+    .tg-mobile-note-toggle {
+      display: none;
+    }
+    .tg-nilai-label {
+      order: 1;
+    }
+    .tg-nilai-row {
+      display: block;
+      order: 2;
+    }
+    .tg-notes-collapse {
+      display: block;
+      order: 3;
+      margin-top: 10px;
+    }
     @media (max-width: 860px) {
       .tg-split-overlay {
-        grid-template-columns: 1fr;
-        grid-template-rows: minmax(48vh, 1fr) auto;
-        overflow-y: auto;
+        display: flex;
+        flex-direction: column;
+        height: 100vh;
+        height: 100dvh;
+        width: 100vw;
+        overflow: hidden;
+        background: var(--surface, #fff);
       }
+      .tg-split-left,
       .tg-split-right {
-        border-left: 0;
+        display: contents;
+      }
+      .tg-split-side-head {
+        order: 1;
+        padding: 10px 14px;
+        gap: 6px;
+        background: var(--surface, #fff);
+        border-bottom: 1px solid var(--border);
+      }
+      .tg-split-side-head h3 {
+        font-size: 15px !important;
+      }
+      .tg-head-meta-row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        flex-wrap: wrap;
+      }
+      .tg-head-meta-row .tg-grade-status {
+        margin-top: 0;
+        font-size: 11px;
+        padding: 2px 8px;
+      }
+      .tg-split-stage-wrap {
+        order: 2;
+        flex: 1 1 auto;
+        min-height: 0;
+        overflow: hidden;
+      }
+      .tg-split-stage {
+        padding: 8px 8px 54px;
+      }
+      .tg-split-stage iframe {
+        min-height: 0;
+        height: 100%;
+      }
+      .tg-split-topbar {
+        position: absolute;
+        left: 50%;
+        bottom: 10px;
+        transform: translateX(-50%);
+        z-index: 5;
+        padding: 4px 8px;
+        gap: 4px;
+        border-radius: 999px;
+        background: rgba(15, 23, 42, 0.84);
+        backdrop-filter: blur(8px);
+        -webkit-backdrop-filter: blur(8px);
+        border: 1px solid rgba(255, 255, 255, 0.16);
+        box-shadow: 0 6px 20px rgba(0, 0, 0, 0.35);
+        max-width: calc(100vw - 20px);
+        flex-wrap: nowrap;
+      }
+      #tg_split_fname {
+        display: none;
+      }
+      .tg-split-tools {
+        flex-wrap: nowrap;
+        gap: 4px;
+      }
+      .tg-stage-btn {
+        padding: 5px 8px;
+        font-size: 12px;
+        border-radius: 999px;
+      }
+      .tg-stage-lbl-desktop {
+        display: none;
+      }
+      .tg-split-thumbs {
+        order: 3;
+        padding: 6px 10px;
+      }
+      .tg-split-side-body {
+        order: 4;
+        flex: 0 0 auto;
+        overflow: visible;
+        padding: 10px 14px 6px;
+        background: var(--surface, #fff);
         border-top: 1px solid var(--border);
+      }
+      .tg-nilai-label {
+        display: none;
+      }
+      .tg-nilai-row {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+      }
+      .tg-nilai-row #gr_nilai {
+        flex: 1;
+        min-width: 0;
+        height: 42px;
+        margin: 0;
+        font-size: 15px;
+        font-weight: 700;
+      }
+      .tg-mobile-note-toggle {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 5px;
+        height: 42px;
+        padding: 0 12px;
+        border-radius: 10px;
+        border: 1px solid var(--border);
+        background: var(--bg);
+        color: var(--text);
+        font: inherit;
+        font-size: 13px;
+        font-weight: 600;
+        cursor: pointer;
+        white-space: nowrap;
+        flex-shrink: 0;
+      }
+      .tg-mobile-note-toggle.active {
+        border-color: var(--primary, #0284c7);
+        color: var(--primary, #0284c7);
+        background: rgba(2, 132, 199, 0.08);
+      }
+      .tg-notes-collapse {
+        display: none;
+        order: 1;
+        margin-top: 0;
+        margin-bottom: 10px;
+      }
+      .tg-notes-collapse.is-open {
+        display: block;
+      }
+      .tg-notes-collapse textarea {
+        min-height: 74px !important;
+        margin-bottom: 0;
+      }
+      .tg-split-side-foot {
+        order: 5;
+        padding: 4px 14px calc(12px + env(safe-area-inset-bottom, 0px));
+        border-top: 0;
+        gap: 8px;
+      }
+      #gr_cancel_btn {
+        display: none;
+      }
+      #gr_save_btn {
+        height: 42px;
       }
     }
   `;
@@ -1056,21 +1226,24 @@ function openGradeTugasModal(subId, mode = "") {
   const el = document.createElement("div");
   el.id = "grade_tugas_modal";
   el.className = "tg-split-overlay";
+  const hasAnyNote = Boolean(savedCatatan || sub.catatan_siswa);
   el.innerHTML = `
     <div class="tg-split-left">
-      <div class="tg-split-topbar">
-        <div id="tg_split_fname" style="font-size:13.5px;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:360px"></div>
-        <div class="tg-split-tools">
-          <div id="tg_split_img_tools" style="display:flex;align-items:center;gap:6px">
-            <button type="button" class="tg-stage-btn" onclick="zoomSplitViewer(-0.25)" title="Perkecil">−</button>
-            <span id="tg_split_zoom_lbl" style="font-size:12.5px;min-width:40px;text-align:center;color:#cbd5e1">100%</span>
-            <button type="button" class="tg-stage-btn" onclick="zoomSplitViewer(0.25)" title="Perbesar">+</button>
-            <button type="button" class="tg-stage-btn" onclick="rotateSplitViewer()" title="Putar 90°">↻ Putar</button>
+      <div class="tg-split-stage-wrap">
+        <div class="tg-split-topbar">
+          <div id="tg_split_fname" style="font-size:13.5px;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:360px"></div>
+          <div class="tg-split-tools">
+            <div id="tg_split_img_tools" style="display:flex;align-items:center;gap:4px">
+              <button type="button" class="tg-stage-btn" onclick="zoomSplitViewer(-0.25)" title="Perkecil">−</button>
+              <span id="tg_split_zoom_lbl" style="font-size:12px;min-width:36px;text-align:center;color:#cbd5e1">100%</span>
+              <button type="button" class="tg-stage-btn" onclick="zoomSplitViewer(0.25)" title="Perbesar">+</button>
+              <button type="button" class="tg-stage-btn" onclick="rotateSplitViewer()" title="Putar 90°">↻<span class="tg-stage-lbl-desktop"> Putar</span></button>
+            </div>
+            <a id="tg_split_open_orig" class="tg-stage-btn" href="#" target="_blank" rel="noopener"><span class="tg-stage-lbl-desktop">File asli </span>↗</a>
           </div>
-          <a id="tg_split_open_orig" class="tg-stage-btn" href="#" target="_blank" rel="noopener">File asli ↗</a>
         </div>
+        <div id="tg_split_stage" class="tg-split-stage"></div>
       </div>
-      <div id="tg_split_stage" class="tg-split-stage"></div>
       ${thumbsHtml}
     </div>
 
@@ -1090,25 +1263,31 @@ function openGradeTugasModal(subId, mode = "") {
             <button type="button" class="qe-modal-close" onclick="closeGradeTugasModal()" title="Tutup">✕</button>
           </div>
         </div>
-        <div style="min-width:0">
-          <h3 style="margin:0;font-size:17px;line-height:1.3">${esc(sub.nama)} <span style="font-weight:600;color:var(--text-muted);font-size:14px">· ${esc(sub.kelas)}</span></h3>
-          ${tgModalQueueMode === "dashboard" ? (() => {
-            const tObj = (typeof getTugasList === "function" ? getTugasList() : []).find((x) => x.id === sub.tugas_id);
-            const tTitle = tObj ? tObj.judul : (sub.tugas_id || "Tugas");
-            return `<div style="font-size:12.5px;font-weight:600;color:var(--primary);margin-top:3px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(tTitle)}</div>`;
-          })() : ""}
+        <div class="tg-head-meta-row" style="min-width:0">
+          <div style="min-width:0;flex:1">
+            <h3 style="margin:0;font-size:17px;line-height:1.3;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(sub.nama)} <span style="font-weight:600;color:var(--text-muted);font-size:14px">· ${esc(sub.kelas)}</span></h3>
+            ${tgModalQueueMode === "dashboard" ? (() => {
+              const tObj = (typeof getTugasList === "function" ? getTugasList() : []).find((x) => x.id === sub.tugas_id);
+              const tTitle = tObj ? tObj.judul : (sub.tugas_id || "Tugas");
+              return `<div style="font-size:12px;font-weight:600;color:var(--primary);margin-top:2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(tTitle)}</div>`;
+            })() : ""}
+          </div>
           <div id="tg_grade_status_slot">${buildGradeStatusBadgeHtml(isGraded ? "graded" : "pending")}</div>
         </div>
       </div>
 
       <div class="tg-split-side-body">
-        ${sub.catatan_siswa ? `<div style="padding:10px 12px;background:var(--bg);border:1px solid var(--border);border-radius:10px;font-size:13px;margin-bottom:14px"><b>Catatan siswa:</b> ${esc(sub.catatan_siswa)}</div>` : ""}
+        <div id="tg_notes_collapse" class="tg-notes-collapse">
+          ${sub.catatan_siswa ? `<div style="padding:10px 12px;background:var(--bg);border:1px solid var(--border);border-radius:10px;font-size:13px;margin-bottom:10px"><b>Catatan siswa:</b> ${esc(sub.catatan_siswa)}</div>` : ""}
+          <label style="margin-top:0">Catatan Guru (Opsional)</label>
+          <textarea id="gr_catatan" style="min-height:110px" placeholder="Tulis catatan untuk siswa..." oninput="syncGradeModalDirtyState()">${esc(savedCatatan)}</textarea>
+        </div>
 
-        <label style="margin-top:0">Nilai (0–100)</label>
-        <input id="gr_nilai" type="number" min="0" max="100" value="${esc(savedNilaiStr)}" placeholder="0–100" oninput="syncGradeModalDirtyState()" />
-
-        <label>Catatan Guru (Opsional)</label>
-        <textarea id="gr_catatan" style="min-height:110px" placeholder="Tulis catatan untuk siswa..." oninput="syncGradeModalDirtyState()">${esc(savedCatatan)}</textarea>
+        <label class="tg-nilai-label" style="margin-top:0">Nilai (0–100)</label>
+        <div class="tg-nilai-row">
+          <input id="gr_nilai" type="number" inputmode="numeric" min="0" max="100" value="${esc(savedNilaiStr)}" placeholder="Nilai (0–100)" oninput="syncGradeModalDirtyState()" />
+          <button type="button" id="tg_mobile_note_btn" class="tg-mobile-note-toggle${hasAnyNote ? " active" : ""}" onclick="toggleMobileGradeNotes()" title="Buka catatan guru">💬 Catatan${hasAnyNote ? " •" : ""}</button>
+        </div>
       </div>
 
       <div class="tg-split-side-foot">
@@ -1145,7 +1324,19 @@ function openGradeTugasModal(subId, mode = "") {
   document.addEventListener("keydown", window._tgSplitKeyHandler);
 
   const nilaiInput = document.getElementById("gr_nilai");
-  if (nilaiInput) nilaiInput.focus();
+  if (nilaiInput && window.innerWidth > 860) nilaiInput.focus();
+}
+
+function toggleMobileGradeNotes() {
+  const box = document.getElementById("tg_notes_collapse");
+  const btn = document.getElementById("tg_mobile_note_btn");
+  if (!box) return;
+  const open = box.classList.toggle("is-open");
+  if (btn) btn.classList.toggle("active", open || Boolean((document.getElementById("gr_catatan")?.value || "").trim()));
+  if (open) {
+    const ta = document.getElementById("gr_catatan");
+    if (ta) setTimeout(() => ta.focus(), 60);
+  }
 }
 
 async function simpanNilaiTugas(subId) {
