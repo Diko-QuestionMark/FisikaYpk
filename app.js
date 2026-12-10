@@ -416,6 +416,39 @@ const StudentAuth = {
         return session;
     },
 
+    _lastRefreshAt: 0,
+    _refreshPromise: null,
+    async refreshSession(force = false) {
+        const cur = this.get();
+        if (!cur || !cur.credential) return { changed: false, unlinked: false, session: cur };
+        const now = Date.now();
+        if (!force && this._lastRefreshAt && (now - this._lastRefreshAt) < 20000) {
+            return { changed: false, unlinked: false, session: cur };
+        }
+        if (this._refreshPromise) return this._refreshPromise;
+
+        const beforeKey = `${cur.linked ? 1 : 0}|${cur.student?.kelas || ''}|${cur.student?.nama || ''}`;
+        this._refreshPromise = (async () => {
+            try {
+                const updated = await this.verify(cur.credential);
+                this._lastRefreshAt = Date.now();
+                const afterKey = `${updated.linked ? 1 : 0}|${updated.student?.kelas || ''}|${updated.student?.nama || ''}`;
+                const unlinked = Boolean(cur.linked && !updated.linked);
+                if (unlinked && typeof TugasAPI !== 'undefined' && typeof TugasAPI.clearDriveCache === 'function') {
+                    TugasAPI.clearDriveCache();
+                }
+                return { changed: beforeKey !== afterKey, unlinked, session: updated };
+            } catch (e) {
+                const afterCur = this.get();
+                const expired = Boolean(cur && !afterCur);
+                return { changed: expired, unlinked: expired && Boolean(cur.linked), session: afterCur };
+            } finally {
+                this._refreshPromise = null;
+            }
+        })();
+        return this._refreshPromise;
+    },
+
     async bind(kelas, nama) {
         const cur = this.get();
         if (!cur || !cur.credential) throw new Error('Sesi Google belum ada, silakan masuk ulang.');
