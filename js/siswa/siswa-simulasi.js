@@ -21,12 +21,6 @@ function simulasi(sub) {
     const app = wrapMain();
     app.innerHTML = `
         <div class="sim-page">
-            <div class="sim-tabs" role="tablist">
-                <button type="button" class="sim-tab${simActive === 'kincir' ? ' active' : ''}" onclick="switchSim('kincir')">🌬️ Kincir Angin</button>
-                <button type="button" class="sim-tab${simActive === 'glbb' ? ' active' : ''}" onclick="switchSim('glbb')">🚗 Gerak Lurus (GLB/GLBB)</button>
-                <button type="button" class="sim-tab${simActive === 'energi' ? ' active' : ''}" onclick="switchSim('energi')">⚡ Kekekalan Energi</button>
-            </div>
-
             <div id="sim_stage" class="sim-stage"></div>
         </div>
     `;

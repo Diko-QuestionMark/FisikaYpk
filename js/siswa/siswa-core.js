@@ -12,7 +12,7 @@ let D;        // data aplikasi (dari Store / Neon)
 let isCloudSyncing = true;
 let run;      // state kuis yang sedang berjalan
 let navStack = []; // riwayat halaman untuk tombol ← Kembali yang akurat
-let qMateri = '', fTopikMateri = 'Semua', fKelasMateri = 'semua';
+let qMateri = '', fTopikMateri = 'Semua', fKelasMateri = 'semua', fJenisMateri = 'semua';
 let qQuiz = '', fTopikQuiz = 'Semua', fKelasQuiz = 'semua';
 
 function setKelasSiswaFilter(val, target) {
@@ -63,8 +63,8 @@ function route() {
     }
 
     if (typeof stopSimLoop === 'function') stopSimLoop();
-    document.body.classList.toggle('hide-bottom-nav', Boolean(id));
-    setNav(page);
+    document.body.classList.toggle('hide-bottom-nav', Boolean(id) || page === 'simulasi');
+    setNav(page === 'simulasi' ? 'materi' : page);
     scrollTo(0, 0);
     ({ home, materi, quiz, tugas, simulasi, profil }[page] || home)(id);
     if (!isCloudSyncing && typeof SiswaAutoSync !== 'undefined' && page !== 'simulasi') {
@@ -79,7 +79,7 @@ function goBack() {
         return;
     }
     const [k = 'home'] = (location.hash || '#home').slice(1).split('/');
-    location.hash = k === 'materi' ? '#materi' : (k === 'quiz' ? '#quiz' : (k === 'tugas' ? '#tugas' : (k === 'simulasi' ? '#simulasi' : '#home')));
+    location.hash = (k === 'materi' || k === 'simulasi') ? '#materi' : (k === 'quiz' ? '#quiz' : (k === 'tugas' ? '#tugas' : '#home'));
 }
 
 /* -------------------------
@@ -249,14 +249,170 @@ function getFilteredMateri() {
     });
 }
 
+const SIMULASI_CATALOG = [
+    {
+        id: 'kincir',
+        judul: 'Simulasi Kincir Angin',
+        topik: 'energi',
+        kelas: 'semua',
+        icon: '🌬️',
+        accent: 'linear-gradient(135deg, #0ea5e9 0%, #0369a1 100%)',
+        ringkasan: 'Atur kecepatan angin, panjang bilah, dan efisiensi turbin untuk melihat daya listrik secara langsung.',
+        keywords: 'turbin angin energi terbarukan daya listrik fisika'
+    },
+    {
+        id: 'glbb',
+        judul: 'Simulasi Gerak Lurus (GLB & GLBB)',
+        topik: 'umum',
+        kelas: 'semua',
+        icon: '🚗',
+        accent: 'linear-gradient(135deg, #6366f1 0%, #4338ca 100%)',
+        ringkasan: 'Ubah kecepatan awal dan percepatan benda untuk mengamati gerak dan grafiknya secara interaktif.',
+        keywords: 'kinematika glb glbb kecepatan percepatan gerak lurus'
+    },
+    {
+        id: 'energi',
+        judul: 'Simulasi Kekekalan Energi',
+        topik: 'energi',
+        kelas: 'semua',
+        icon: '⚡',
+        accent: 'linear-gradient(135deg, #f59e0b 0%, #d97706 100%)',
+        ringkasan: 'Eksplorasi perubahan energi potensial dan energi kinetik secara interaktif.',
+        keywords: 'energi potensial kinetik mekanik usaha kekekalan'
+    }
+];
+
+function ensureSiswaSimCardStyles() {
+    if (document.getElementById('siswa_sim_card_style')) return;
+    const st = document.createElement('style');
+    st.id = 'siswa_sim_card_style';
+    st.textContent = `
+        .card-simulasi {
+            background: linear-gradient(180deg, #f8fbff 0%, #eff6ff 100%) !important;
+            border: 1.5px solid #bae6fd !important;
+        }
+        .card-simulasi:hover {
+            border-color: var(--primary) !important;
+        }
+        .art-simulasi {
+            position: relative;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            overflow: hidden;
+        }
+        .art-simulasi::before {
+            content: "";
+            position: absolute;
+            inset: 0;
+            background-image: radial-gradient(rgba(255, 255, 255, 0.22) 1px, transparent 1px);
+            background-size: 16px 16px;
+            opacity: 0.7;
+        }
+        .art-simulasi-badge {
+            position: absolute;
+            top: 10px;
+            left: 10px;
+            z-index: 1;
+            padding: 3px 9px;
+            border-radius: 999px;
+            background: rgba(15, 23, 42, 0.42);
+            backdrop-filter: blur(4px);
+            color: #fff;
+            font-size: 11px;
+            font-weight: 700;
+            letter-spacing: 0.02em;
+        }
+        .art-simulasi-icon {
+            position: relative;
+            z-index: 1;
+            width: 58px;
+            height: 58px;
+            border-radius: 16px;
+            background: rgba(255, 255, 255, 0.2);
+            border: 1px solid rgba(255, 255, 255, 0.35);
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 30px;
+            box-shadow: 0 8px 20px rgba(15, 23, 42, 0.16);
+        }
+    `;
+    document.head.appendChild(st);
+}
+
+function getFilteredSimulasi() {
+    const q = qMateri.toLowerCase().trim();
+    return SIMULASI_CATALOG.filter(s => {
+        if (fTopikMateri !== 'Semua' && s.topik !== fTopikMateri) return false;
+        if (!q) return true;
+        const topikLabel = (typeof TOPIK_MAP !== 'undefined' && TOPIK_MAP[s.topik]) ? TOPIK_MAP[s.topik] : s.topik;
+        const hay = `${s.judul} ${s.ringkasan} ${s.keywords} ${topikLabel} simulasi interaktif`.toLowerCase();
+        return hay.includes(q);
+    });
+}
+
+function renderSimulasiCard(s) {
+    return `<div class="card card-materi card-simulasi clickable" onclick="location.hash='#simulasi/${esc(s.id)}'">
+        <div class="art art-simulasi" style="background:${s.accent}">
+            <span class="art-simulasi-badge">⚡ Simulasi</span>
+            <span class="art-simulasi-icon" aria-hidden="true">${s.icon}</span>
+        </div>
+        <div class="card-materi-body">
+            <h3>${esc(s.judul)}</h3>
+            <p>${esc(s.ringkasan)}</p>
+            <span class="card-action">Jalankan simulasi →</span>
+        </div>
+    </div>`;
+}
+
 function updateMateriList() {
     const el = document.getElementById('materi_list');
     if (!el) return;
-    const list = getFilteredMateri();
-    const emptyMsg = qMateri.trim() || fTopikMateri !== 'Semua' || fKelasMateri !== 'semua'
-        ? 'Tidak ditemukan materi yang sesuai dengan pencarian atau filter.'
-        : 'Belum ada materi.';
-    el.innerHTML = isCloudSyncing ? skeletonCards(3) : cards(list, 'm', emptyMsg);
+    if (isCloudSyncing && fJenisMateri !== 'simulasi') {
+        el.innerHTML = skeletonCards(3);
+        return;
+    }
+    const materiList = fJenisMateri === 'simulasi' ? [] : getFilteredMateri();
+    const simList = fJenisMateri === 'materi' ? [] : getFilteredSimulasi();
+
+    if (!materiList.length && !simList.length) {
+        const emptyMsg = qMateri.trim() || fTopikMateri !== 'Semua' || fKelasMateri !== 'semua'
+            ? 'Tidak ditemukan materi atau simulasi yang sesuai dengan pencarian atau filter.'
+            : 'Belum ada materi.';
+        el.innerHTML = `<div class="empty">${emptyMsg}</div>`;
+        return;
+    }
+
+    const materiCards = materiList.map(x => {
+        const preview = x.ringkasan || cuplikan(x.isi) || 'Klik untuk membaca materi selengkapnya.';
+        const art = getMateriArt(x);
+        return `<div class="card card-materi clickable" onclick="location.hash='#materi/${x.id}'">
+            <div class="art art-${art.topik}${art.isDefault ? ' default' : ''}">
+                <img src="${esc(art.src)}" alt="${esc(x.judul)}" class="${art.isDefault ? 'is-default' : 'is-custom'}" loading="lazy" />
+            </div>
+            <div class="card-materi-body">
+                <h3>${esc(x.judul)}</h3>
+                <p>${esc(preview)}</p>
+                <span class="card-action">Buka materi →</span>
+            </div>
+        </div>`;
+    });
+
+    const simCards = simList.map(renderSimulasiCard);
+    const merged = [];
+    let simIdx = 0;
+    const SIM_STEP = 2;
+    materiCards.forEach((cardHtml, idx) => {
+        merged.push(cardHtml);
+        if ((idx + 1) % SIM_STEP === 0 && simIdx < simCards.length) {
+            merged.push(simCards[simIdx++]);
+        }
+    });
+    while (simIdx < simCards.length) {
+        merged.push(simCards[simIdx++]);
+    }
+    el.innerHTML = `<div class="grid">${merged.join('')}</div>`;
 }
 
 function getFilteredQuiz() {
@@ -286,6 +442,7 @@ function updateQuizList() {
    HALAMAN HOME
 ------------------------- */
 function home() {
+    ensureSiswaSimCardStyles();
     const m = document.querySelector('main');
     m.style.padding = '0';
     m.style.background = '';
@@ -324,9 +481,13 @@ function home() {
             <h2 style="margin:0 0 14px">Materi terbaru</h2>
             ${isCloudSyncing ? skeletonCards(3) : cards(materiWithCover, 'm')}
         </div>
-        <div class="wrap" style="padding:16px 16px 48px">
+        <div class="wrap" style="padding:16px 16px 16px">
             <h2 style="margin:0 0 14px">Quiz terbaru</h2>
             ${isCloudSyncing ? skeletonCards(3) : cards(quizWithCover, 'q')}
+        </div>
+        <div class="wrap" style="padding:16px 16px 48px">
+            <h2 style="margin:0 0 14px">Simulasi interaktif</h2>
+            <div class="grid">${SIMULASI_CATALOG.map(renderSimulasiCard).join('')}</div>
         </div>`;
     if (typeof renderHomeTugasBanner === 'function') renderHomeTugasBanner();
     if (!isCloudSyncing && typeof loadMyTugasSubmissions === 'function') loadMyTugasSubmissions(false);
@@ -339,6 +500,7 @@ function countActiveSiswaFilters(mode, topikVal) {
     let count = 0;
     if (kelasVal && String(kelasVal).toLowerCase() !== 'semua') count++;
     if (topikVal && topikVal !== 'Semua') count++;
+    if (mode === 'materi' && fJenisMateri && fJenisMateri !== 'semua') count++;
     return count;
 }
 
@@ -370,12 +532,17 @@ function resetSiswaFilter(el, mode) {
     const header = (el && el.closest && el.closest('.siswa-filter-header')) || document.querySelector('.siswa-filter-header');
     if (!header) return;
     const panel = header.querySelector('.siswa-filter-panel');
-    if (mode === 'materi') fTopikMateri = 'Semua';
-    else fTopikQuiz = 'Semua';
+    if (mode === 'materi') {
+        fTopikMateri = 'Semua';
+        fJenisMateri = 'semua';
+    } else {
+        fTopikQuiz = 'Semua';
+    }
     if (panel) {
         const selects = panel.querySelectorAll('select');
         if (selects[0]) selects[0].value = 'semua';
         if (selects[1]) selects[1].value = 'Semua';
+        if (mode === 'materi' && selects[2]) selects[2].value = 'semua';
     }
     setKelasSiswaFilter('semua', mode);
     updateSiswaFilterBadge(el, mode, 'Semua');
@@ -436,6 +603,15 @@ function renderSiswaFilterBar({ mode, placeholder, searchVal, onSearch, kelasOpt
                         ${topikOpts}
                     </select>
                 </div>
+                ${mode === 'materi' ? `
+                <div class="siswa-filter-field">
+                    <label class="siswa-filter-label">Jenis</label>
+                    <select onchange="fJenisMateri=this.value;updateMateriList();updateSiswaFilterBadge(this,'materi',fTopikMateri)" class="siswa-filter-select">
+                        <option value="semua" ${fJenisMateri === 'semua' ? 'selected' : ''}>Semua Jenis</option>
+                        <option value="materi" ${fJenisMateri === 'materi' ? 'selected' : ''}>Materi</option>
+                        <option value="simulasi" ${fJenisMateri === 'simulasi' ? 'selected' : ''}>Simulasi</option>
+                    </select>
+                </div>` : ''}
                 <div class="siswa-filter-sheet-actions">
                     <button type="button" class="btn ghost" onclick="resetSiswaFilter(this,'${esc(mode)}')">Reset</button>
                     <button type="button" class="btn" onclick="closeSiswaFilter(this,'${esc(mode)}')">Terapkan</button>
@@ -459,10 +635,11 @@ function materi(id) {
             .map(k => `<option value="${esc(k.id)}" ${fKelasMateri === k.id ? 'selected' : ''}>${esc(k.label)}</option>`)
             .join('');
 
+        ensureSiswaSimCardStyles();
         a.innerHTML = `
             ${renderSiswaFilterBar({
                 mode: 'materi',
-                placeholder: 'Cari materi fisika...',
+                placeholder: 'Cari materi atau simulasi...',
                 searchVal: qMateri,
                 onSearch: 'qMateri=this.value;updateMateriList()',
                 kelasOpts,
@@ -1701,7 +1878,6 @@ shell(null, [
     ['Beranda',  '#home',     'home'],
     ['Materi',   '#materi',   'materi'],
     ['Quiz',     '#quiz',     'quiz'],
-    ['Simulasi', '#simulasi', 'simulasi'],
     ['Tugas <span class="nav-tugas-badge" hidden></span>', '#tugas', 'tugas'],
 ]);
 
@@ -1718,10 +1894,6 @@ document.body.insertAdjacentHTML('beforeend', `
         <a href="#quiz">
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="4"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
             <span>Quiz</span>
-        </a>
-        <a href="#simulasi">
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2v4m0 12v4M4.93 4.93l2.83 2.83m8.48 8.48 2.83 2.83M2 12h4m12 0h4M4.93 19.07l2.83-2.83m8.48-8.48 2.83-2.83"/></svg>
-            <span>Simulasi</span>
         </a>
         <a href="#tugas">
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="22 12 16 12 14 15 10 15 8 12 2 12"/><path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/></svg>
