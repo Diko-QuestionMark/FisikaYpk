@@ -581,11 +581,18 @@ function pDashboard() {
     .sort((a, b) => (Number(b.created_at) || 0) - (Number(a.created_at) || 0))
     .slice(0, 30);
 
-  const statCard = (label, val, sub, onClick) => `
-    <button type="button" onclick="${onClick}" style="text-align:left;padding:16px 18px;border-radius:14px;background:var(--surface);border:1px solid var(--border);cursor:pointer;display:flex;flex-direction:column;gap:4px;font:inherit;transition:border-color 0.15s ease">
-      <span style="font-size:12.5px;font-weight:700;color:var(--text-muted)">${esc(label)}</span>
-      <span style="font-size:26px;font-weight:800;line-height:1.15;color:var(--text)">${esc(String(val))}</span>
-      <span style="font-size:12px;color:var(--text-muted)">${esc(sub)}</span>
+  const tabIcon = (key) => (TABS.find((t) => t[0] === key)?.[1] || "")
+    .replace('width="18" height="18"', 'width="32" height="32"')
+    .replace('stroke-width="1.9"', 'stroke-width="1.65"');
+
+  const statCard = (label, val, sub, onClick, iconKey) => `
+    <button type="button" onclick="${onClick}" style="text-align:left;padding:16px 18px;border-radius:14px;background:var(--surface);border:1px solid var(--border);cursor:pointer;display:flex;align-items:center;gap:16px;font:inherit;transition:border-color 0.15s ease">
+      <span style="color:var(--text-muted);display:inline-flex;align-items:center;justify-content:center;flex-shrink:0" aria-hidden="true">${tabIcon(iconKey)}</span>
+      <span style="min-width:0;display:flex;flex-direction:column;gap:3px">
+        <span style="font-size:12.5px;font-weight:700;color:var(--text-muted)">${esc(label)}</span>
+        <span style="font-size:26px;font-weight:800;line-height:1.15;color:var(--text)">${esc(String(val))}</span>
+        <span style="font-size:12px;color:var(--text-muted)">${esc(sub)}</span>
+      </span>
     </button>`;
 
   const pendingHtml = typeof tugasSubLoaded !== "undefined" && !tugasSubLoaded
@@ -642,10 +649,10 @@ function pDashboard() {
     </div>
 
     <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px;margin-bottom:16px">
-      ${statCard("Materi", materiCount, "Bahan ajar aktif", "switchTab('materi')")}
-      ${statCard("Quiz & Ujian", quizCount + ujianCount, `${quizCount} quiz · ${ujianCount} ujian`, "switchTab('quiz')")}
-      ${statCard("Tugas", tugasCount, pendingSubs.length ? `${pendingSubs.length} perlu dinilai` : "Semua dinilai", "switchTab('tugas')")}
-      ${statCard("Siswa", siswaCount, `${kelasKeys.length} kelas terdaftar`, "switchTab('siswa')")}
+      ${statCard("Materi", materiCount, "Bahan ajar aktif", "switchTab('materi')", "materi")}
+      ${statCard("Quiz & Ujian", quizCount + ujianCount, `${quizCount} quiz · ${ujianCount} ujian`, "switchTab('quiz')", "quiz")}
+      ${statCard("Tugas", tugasCount, pendingSubs.length ? `${pendingSubs.length} perlu dinilai` : "Semua dinilai", "switchTab('tugas')", "tugas")}
+      ${statCard("Siswa", siswaCount, `${kelasKeys.length} kelas terdaftar`, "switchTab('siswa')", "siswa")}
     </div>
 
     <div class="form-grid-2" style="align-items:start">
