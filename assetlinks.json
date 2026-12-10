@@ -1,0 +1,8 @@
+[{
+      "relation": ["delegate_permission/common.handle_all_urls"],
+      "target": {
+        "namespace": "android_app",
+        "package_name": "app.netlify.fahsika.twa",
+        "sha256_cert_fingerprints": ["BC:9F:00:5F:E6:AC:53:E8:3B:6B:6F:A8:AB:8C:E5:15:7A:24:AB:E7:BC:DF:3F:53:A8:87:34:FD:09:AB:26:EE"]
+      }
+    }]
