@@ -91,20 +91,27 @@ function tambahKelas() {
   toast(`Kelas ${kls} berhasil ditambahkan`);
 }
 
-function hapusKelas(kls) {
+async function hapusKelas(kls) {
   const siswa = (D.kelas_siswa || {})[kls] || [];
   const msg = siswa.length
-    ? `Hapus kelas ${kls} beserta ${siswa.length} siswa di dalamnya?`
+    ? `Hapus kelas ${kls} beserta ${siswa.length} siswa dan putuskan semua akun Google-nya?`
     : `Hapus kelas ${kls}?`;
-  if (confirm(msg)) {
-    D.daftar_kelas = getKelasList().filter((k) => k !== kls);
-    if (D.kelas_siswa && D.kelas_siswa[kls]) delete D.kelas_siswa[kls];
-    if (D.kelas_ikon && D.kelas_ikon[kls]) delete D.kelas_ikon[kls];
-    if (curMasterKls === kls) curMasterKls = null;
-    save();
-    draw();
-    toast(`Kelas ${kls} dihapus`);
+  if (!confirm(msg)) return;
+  D.daftar_kelas = getKelasList().filter((k) => k !== kls);
+  if (D.kelas_siswa && D.kelas_siswa[kls]) delete D.kelas_siswa[kls];
+  if (D.kelas_ikon && D.kelas_ikon[kls]) delete D.kelas_ikon[kls];
+  if (curMasterKls === kls) curMasterKls = null;
+  save();
+  if (typeof StudentAuth !== "undefined" && typeof StudentAuth.resetClass === "function") {
+    try {
+      await StudentAuth.resetClass(kls);
+      studentAccountsCache = studentAccountsCache.filter(
+        (a) => String(a.kelas || "").toLowerCase() !== String(kls || "").toLowerCase()
+      );
+    } catch (e) {}
   }
+  draw();
+  toast(`Kelas ${kls} dihapus & akun siswa diputus`);
 }
 
 function filterDaftarSiswa(val) {
@@ -485,16 +492,36 @@ function pSiswa() {
     </div>`;
 }
 
-function saveMasterSiswa() {
+async function saveMasterSiswa() {
   const raw = $("#master_text").value;
   const lines = raw
     .split("\n")
     .map((l) => l.trim())
     .filter(Boolean);
   D.kelas_siswa = D.kelas_siswa || {};
-  D.kelas_siswa[curMasterKls] = lines;
+  const kls = curMasterKls;
+  const prevLines = Array.isArray(D.kelas_siswa[kls]) ? D.kelas_siswa[kls] : [];
+  const nextSet = new Set(lines.map((n) => n.toLowerCase()));
+  const removedNames = prevLines.filter((n) => !nextSet.has(String(n || "").trim().toLowerCase()));
+
+  D.kelas_siswa[kls] = lines;
   siswaViewMode = "list";
   save();
+
+  if (removedNames.length && typeof StudentAuth !== "undefined" && typeof StudentAuth.unlinkAccount === "function") {
+    const removedSet = new Set(removedNames.map((n) => String(n || "").trim().toLowerCase()));
+    const klsLow = String(kls || "").toLowerCase();
+    const toUnlink = studentAccountsCache.filter(
+      (a) => String(a.kelas || "").toLowerCase() === klsLow && removedSet.has(String(a.nama || "").trim().toLowerCase())
+    );
+    for (const acc of toUnlink) {
+      try {
+        await StudentAuth.unlinkAccount({ email: acc.email });
+        studentAccountsCache = studentAccountsCache.filter((a) => a.email !== acc.email);
+      } catch (e) {}
+    }
+  }
+
   toast("Daftar siswa tersimpan");
   draw();
 }

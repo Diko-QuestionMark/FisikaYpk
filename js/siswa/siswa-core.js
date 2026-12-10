@@ -1,4 +1,4 @@
-    /* ==========================================================
+/* ==========================================================
     siswa-core.js — Router & Render Halaman Siswa
     Bergantung pada: app.js (Store, NeonDB, esc, fmt, cuplikan, yt, TIPE, TOPIK, TOPIK_LIST, TOPIK_MAP, normalizeTopik, getMateriArt, shell, footer)
     ========================================================== */
@@ -2047,6 +2047,7 @@
                             if (cloud) {
                                 cloud.topik_list = syncTopikGlobals(cloud.topik_list);
                                 D = cloud;
+                                enforceRegisteredStudent(cloud);
                                 this._stateVer = NeonDB.lastStateVersion || v.state_ver;
                                 if (typeof updateTugasBadge === 'function') updateTugasBadge();
                                 if (this.canRedraw(page)) {
@@ -2095,9 +2096,32 @@
 
     syncStudentAuthFromServer(true);
 
+    function enforceRegisteredStudent(dataObj) {
+        if (typeof StudentAuth === 'undefined' || !StudentAuth.isLinked()) return false;
+        const kelasMap = dataObj && dataObj.kelas_siswa;
+        if (!kelasMap || typeof kelasMap !== 'object' || !Object.keys(kelasMap).length) return false;
+        const st = StudentAuth.getStudent();
+        if (!st || !st.kelas || !st.nama) return false;
+        const kKey = Object.keys(kelasMap).find(k => String(k).trim().toLowerCase() === String(st.kelas).trim().toLowerCase());
+        const list = kKey && Array.isArray(kelasMap[kKey]) ? kelasMap[kKey] : null;
+        const stillExists = Boolean(list && list.some(n => String(n || '').trim().toLowerCase() === String(st.nama).trim().toLowerCase()));
+        if (!stillExists) {
+            StudentAuth.logout();
+            if (typeof profResultsCache !== 'undefined') profResultsCache = null;
+            if (typeof profTugasCache !== 'undefined') profTugasCache = null;
+            if (typeof updateStudentNavAuth === 'function') updateStudentNavAuth();
+            if (typeof updateTugasBadge === 'function') updateTugasBadge();
+            return true;
+        }
+        return false;
+    }
+
     Store.sync(cloud => {
         isCloudSyncing = false;
-        if (cloud) D = cloud;
+        if (cloud) {
+            D = cloud;
+            enforceRegisteredStudent(cloud);
+        }
         SiswaAutoSync.seedBaseline();
         if (run) return;
         const curPage = ((location.hash || '#home').slice(1).split('/')[0]) || 'home';
