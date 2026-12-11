@@ -1630,7 +1630,7 @@
         clearQuizTimer();
         const durasiMenit = getQuizDurasiMenit(q);
         const endAt = durasiMenit > 0 ? Date.now() + durasiMenit * 60 * 1000 : null;
-        run = { q: { ...q, soal: soalList }, i: 0, ans: [], lock: false, kelas, nama, saved: false, streak: 0, maxStreak: 0, endAt, timerId: null, timedOut: false, examMode: !!q.examMode, tabSwitches: 0, lastBlurAt: 0 };
+        run = { q: { ...q, soal: soalList }, i: 0, ans: [], lock: false, kelas, nama, saved: false, streak: 0, maxStreak: 0, startedAt: Date.now(), endAt, timerId: null, timedOut: false, examMode: !!q.examMode, tabSwitches: 0, lastBlurAt: 0 };
         startQuizTimer();
         step();
     }
@@ -1707,22 +1707,69 @@
             const badge = run.timedOut
                 ? '⏰ Waktu Habis'
                 : (pct === 100 ? '🏆 Sempurna!' : pct >= 80 ? '🔥 Keren Banget!' : pct >= 60 ? '👍 Mantap!' : '💪 Ayo Coba Lagi!');
+            const ringColor = pct >= 80 ? '#16a34a' : pct >= 60 ? '#0891b2' : '#d97706';
+            const ringTrack = pct >= 80 ? '#dcfce7' : pct >= 60 ? '#cffafe' : '#fef3c7';
+            const motivMsg = pct === 100
+                ? 'Luar biasa, semua soal berhasil kamu jawab tepat!'
+                : pct >= 80
+                    ? 'Hasil yang sangat bagus, terus pertahankan!'
+                    : pct >= 60
+                        ? 'Sudah cukup baik, ulangi sekali lagi biar makin mantap.'
+                        : 'Jangan menyerah — pelajari lagi materinya lalu coba ulang!';
+            const elapsedSec = Math.max(1, Math.round((Date.now() - (run.startedAt || Date.now())) / 1000));
+            const elapsedLabel = elapsedSec >= 60
+                ? `${Math.floor(elapsedSec / 60)}m ${elapsedSec % 60}d`
+                : `${elapsedSec} dtk`;
+            const mapTilesHtml = q.soal.map((item, idx) => {
+                const isOk = run.ans[idx] === item.a;
+                return `<button type="button" class="qr-dot ${isOk ? 'ok' : 'bad'}" data-qidx="${idx}" title="Soal ${idx + 1}: ${isOk ? 'Benar' : 'Kurang tepat'}">${idx + 1}</button>`;
+            }).join('');
+            const ringR = 54;
+            const ringCirc = +(2 * Math.PI * ringR).toFixed(2);
 
             a.innerHTML = `
                 <div class="content-wrapper">
-                    <div class="qbox qbox-enter" style="text-align:center">
+                    <div class="qbox qbox-enter qr-card">
                         ${showScore || run.timedOut ? `<div class="quiz-result-badge">${badge}</div>` : ''}
-                        <h2 style="margin-bottom:6px">${esc(q.judul)} ${run.timedOut ? 'berakhir' : 'selesai'}</h2>
-                        <p class="sub" style="margin-bottom:16px">${esc(run.nama)} · ${esc(klsLabel)}</p>
+                        <h2 style="margin-bottom:4px">${esc(q.judul)} ${run.timedOut ? 'berakhir' : 'selesai'}</h2>
+                        <p class="sub" style="margin-bottom:18px">${esc(run.nama)} · ${esc(klsLabel)}</p>
                         ${showScore
-                            ? `<div class="score" id="q_score_num">0</div>
-                            <div class="quiz-result-stats">
-                                <span class="quiz-stat-pill">✅ Benar ${benar}/${q.soal.length}</span>
-                                ${run.maxStreak >= 2 ? `<span class="quiz-stat-pill streak">🔥 Streak Terbaik ${run.maxStreak}x</span>` : ''}
+                            ? `
+                            <div class="qr-ring-wrap">
+                                <svg class="qr-ring-svg" viewBox="0 0 132 132" aria-hidden="true">
+                                    <circle cx="66" cy="66" r="${ringR}" fill="none" stroke="${ringTrack}" stroke-width="11"/>
+                                    <circle id="q_score_arc" cx="66" cy="66" r="${ringR}" fill="none" stroke="${ringColor}" stroke-width="11" stroke-linecap="round" stroke-dasharray="${ringCirc}" stroke-dashoffset="${ringCirc}" transform="rotate(-90 66 66)"/>
+                                </svg>
+                                <div class="qr-ring-center">
+                                    <div class="qr-score-num" id="q_score_num" style="color:${ringColor}">0</div>
+                                    <div class="qr-score-sub">SKOR</div>
+                                </div>
+                            </div>
+                            <p class="qr-motiv">${motivMsg}</p>
+                            <div class="qr-stats-grid">
+                                <div class="qr-stat-box">
+                                    <div class="qr-stat-val">${benar}/${q.soal.length}</div>
+                                    <div class="qr-stat-lbl">Benar</div>
+                                </div>
+                                <div class="qr-stat-box">
+                                    <div class="qr-stat-val">${elapsedLabel}</div>
+                                    <div class="qr-stat-lbl">Waktu</div>
+                                </div>
+                                <div class="qr-stat-box">
+                                    <div class="qr-stat-val">${run.maxStreak >= 2 ? `🔥 ${run.maxStreak}x` : `${run.maxStreak}x`}</div>
+                                    <div class="qr-stat-lbl">Streak</div>
+                                </div>
+                            </div>
+                            <div class="qr-map-wrap">
+                                <div class="qr-map-lbl">Ringkasan Jawaban</div>
+                                <div class="qr-map-grid" id="qr_map_grid">${mapTilesHtml}</div>
+                                <div class="qr-preview" id="qr_preview" style="display:none"></div>
                             </div>`
-                            : `<p class="sub">Jawabanmu sudah diterima dan tercatat oleh guru.</p>`
+                            : `
+                            <div style="width:56px;height:56px;margin:6px auto 14px;border-radius:50%;background:#dcfce7;color:#16a34a;display:flex;align-items:center;justify-content:center;font-size:26px">✓</div>
+                            <p class="sub" style="margin:0">Jawabanmu sudah diterima dan tercatat oleh guru.</p>`
                         }
-                        <div class="row" style="justify-content:center;margin-top:22px;gap:10px">
+                        <div class="qr-actions">
                             ${run.examMode ? '' : `<button class="btn" id="q_retry_btn">Ulangi Kuis</button>`}
                             <a class="btn${run.examMode ? '' : ' ghost'}" href="${isLinkOnlyQuiz(q) ? '#home' : '#quiz'}">Selesai</a>
                         </div>
@@ -1758,18 +1805,65 @@
                 };
             }
 
+            const mapGrid = document.getElementById('qr_map_grid');
+            const previewEl = document.getElementById('qr_preview');
+            if (mapGrid && previewEl) {
+                let activeIdx = -1;
+                const openPreview = (idx, allowToggle = true) => {
+                    const btns = mapGrid.querySelectorAll('.qr-dot');
+                    btns.forEach(b => b.classList.remove('is-active'));
+                    if (allowToggle && activeIdx === idx) {
+                        activeIdx = -1;
+                        previewEl.style.display = 'none';
+                        previewEl.innerHTML = '';
+                        return;
+                    }
+                    activeIdx = idx;
+                    const targetBtn = mapGrid.querySelector(`.qr-dot[data-qidx="${idx}"]`);
+                    if (targetBtn) targetBtn.classList.add('is-active');
+                    const item = q.soal[idx];
+                    const ansIdx = run.ans[idx];
+                    const isOk = ansIdx === item.a;
+                    const pickedText = ansIdx !== undefined && item.o && item.o[ansIdx] !== undefined
+                        ? renderMathText(item.o[ansIdx])
+                        : '<i>Tidak dijawab</i>';
+                    previewEl.innerHTML = `
+                        <div class="qr-prev-head">
+                            <span>Soal ${idx + 1}</span>
+                            <span class="qr-prev-badge ${isOk ? 'ok' : 'bad'}">${isOk ? '✓ Benar' : '✕ Kurang tepat'}</span>
+                        </div>
+                        <div class="qr-prev-q">${renderMathText(item.q)}</div>
+                        <div class="qr-prev-ans">Jawabanmu: <b style="color:${isOk ? '#15803d' : '#b91c1c'}">${pickedText}</b></div>
+                    `;
+                    previewEl.style.display = 'block';
+                };
+                mapGrid.querySelectorAll('.qr-dot').forEach(btn => {
+                    btn.onclick = () => openPreview(Number(btn.getAttribute('data-qidx')), true);
+                });
+                const firstWrong = q.soal.findIndex((item, idx) => run.ans[idx] !== item.a);
+                if (q.soal.length) openPreview(firstWrong >= 0 ? firstWrong : 0, false);
+            }
+
             const retryBtn = document.getElementById('q_retry_btn');
             if (retryBtn) retryBtn.onclick = () => startQuiz(q.id, { kelas: run.kelas, nama: run.nama });
 
             if (showScore) {
                 const numEl = document.getElementById('q_score_num');
+                const arcEl = document.getElementById('q_score_arc');
+                if (arcEl) {
+                    const targetOffset = +(ringCirc * (1 - pct / 100)).toFixed(2);
+                    requestAnimationFrame(() => {
+                        arcEl.style.transition = 'stroke-dashoffset 0.75s cubic-bezier(0.22, 1, 0.36, 1)';
+                        arcEl.style.strokeDashoffset = String(targetOffset);
+                    });
+                }
                 let cur = 0;
                 const inc = Math.max(1, Math.ceil(pct / 22));
                 const timer = setInterval(() => {
                     cur = Math.min(pct, cur + inc);
                     if (numEl) numEl.textContent = cur;
                     if (cur >= pct) clearInterval(timer);
-                }, 22);
+                }, 24);
                 if (pct >= 70) {
                     quizSfx('win');
                     launchConfetti();
@@ -1918,7 +2012,18 @@
                     ? `<div class="exp ${isOk ? 'ok' : 'bad'}"><b>${praise}</b> ${renderMathText(s.e)}</div>`
                     : `<div class="exp ${isOk ? 'ok' : 'bad'}"><b>${praise}</b></div>`;
                 const nxLabel = i + 1 < q.soal.length ? 'Soal berikutnya →' : 'Lihat hasil →';
-                document.getElementById('fb').innerHTML = `${expHtml}<div class="quiz-fb-actions"><button class="btn" id="nx">${nxLabel}</button></div>`;
+                const fbEl = document.getElementById('fb');
+                fbEl.className = `quiz-fb-drawer is-open ${isOk ? 'is-ok' : 'is-bad'}`;
+                fbEl.innerHTML = `${expHtml}<div class="quiz-fb-actions"><button class="btn" id="nx">${nxLabel}</button></div>`;
+
+                if (window.innerWidth <= 768) {
+                    requestAnimationFrame(() => {
+                        const qboxEl = fbEl.closest('.qbox');
+                        if (qboxEl) {
+                            qboxEl.style.marginBottom = `${fbEl.offsetHeight + 16}px`;
+                        }
+                    });
+                }
 
                 document.getElementById('nx').onclick = () => {
                     run.i++;

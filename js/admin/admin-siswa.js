@@ -162,19 +162,23 @@ function onSiswaMasterSearch(keyword) {
 let studentAccountsCache = [];
 let studentAccountsLoaded = false;
 let studentAccountsLoading = false;
+let studentAccountsError = false;
 
 async function loadStudentAccounts(force = false, silent = false) {
   if (studentAccountsLoading || (studentAccountsLoaded && !force)) return;
   if (typeof StudentAuth === "undefined") return;
   studentAccountsLoading = true;
+  studentAccountsError = false;
+  if (!silent && tab === "siswa" && curMasterKls) draw();
   try {
     studentAccountsCache = await StudentAuth.listAccounts();
     studentAccountsLoaded = true;
+    studentAccountsError = false;
   } catch (e) {
-    studentAccountsCache = [];
+    studentAccountsError = true;
   } finally {
     studentAccountsLoading = false;
-    if (!silent && tab === "siswa" && curMasterKls) draw();
+    if (tab === "siswa" && curMasterKls) draw();
   }
 }
 
@@ -348,22 +352,40 @@ function renderSiswaGrid(list, q) {
   if (!filtered.length) {
     return `<div style="padding:24px;text-align:center;color:var(--text-muted);font-size:13.5px">Tidak ada nama siswa yang cocok dengan "${esc(q)}".</div>`;
   }
+  if (!document.getElementById("siswa_acc_skel_style")) {
+    const st = document.createElement("style");
+    st.id = "siswa_acc_skel_style";
+    st.textContent = `@keyframes siswaAccPulse{0%,100%{opacity:.45}50%{opacity:.95}}`;
+    document.head.appendChild(st);
+  }
+  const isWaitingAcc = !studentAccountsLoaded && !studentAccountsError;
   const findAcc = (nama) => studentAccountsCache.find(
     (a) => String(a.kelas || "").toLowerCase() === String(curMasterKls || "").toLowerCase() &&
            String(a.nama || "").toLowerCase() === String(nama || "").toLowerCase()
   );
-  return `<div style="display:grid;grid-template-columns:repeat(auto-fill, minmax(250px, 1fr));gap:8px">
+  const errorNotice = studentAccountsError
+    ? `<div style="margin-bottom:10px;padding:9px 12px;border-radius:10px;background:#fef2f2;border:1px solid #fecaca;color:#b91c1c;font-size:12.5px;display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap">
+        <span>Gagal memuat status akun siswa dari server.</span>
+        <button type="button" class="btn sm ghost" onclick="loadStudentAccounts(true, false)">Muat ulang</button>
+      </div>`
+    : "";
+  return `${errorNotice}<div style="display:grid;grid-template-columns:repeat(auto-fill, minmax(250px, 1fr));gap:8px">
     ${filtered.map((x) => {
-      const acc = findAcc(x.nama);
+      const acc = studentAccountsLoaded ? findAcc(x.nama) : null;
       const safeEmail = acc ? esc(acc.email).replace(/'/g, "\\'") : "";
       const safeNama = esc(x.nama).replace(/'/g, "\\'");
+      const statusHtml = isWaitingAcc
+        ? `<div style="margin-top:4px;height:11px;width:118px;border-radius:6px;background:var(--border);animation:siswaAccPulse 1.2s ease-in-out infinite" title="Memuat status akun..."></div>`
+        : studentAccountsError
+          ? `<div style="font-size:11.5px;color:var(--text-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis" title="Gagal memuat akun">Status tidak tersedia</div>`
+          : `<div style="font-size:11.5px;color:${acc ? "#0284c7" : "var(--text-muted)"};white-space:nowrap;overflow:hidden;text-overflow:ellipsis" title="${acc ? esc(acc.email) : "Belum terhubung"}">${acc ? esc(acc.email) : "Belum terhubung"}</div>`;
       return `
       <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:9px 12px;background:var(--bg);border:1px solid var(--border);border-radius:10px;font-size:13.5px">
         <div style="display:flex;align-items:center;gap:10px;min-width:0;flex:1">
           <span style="min-width:24px;height:24px;border-radius:7px;background:var(--surface);border:1px solid var(--border);color:var(--text-muted);font-size:11.5px;font-weight:700;display:inline-flex;align-items:center;justify-content:center;flex-shrink:0">${x.no}</span>
           <div style="min-width:0;flex:1">
             <div style="font-weight:600;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis" title="${esc(x.nama)}">${esc(x.nama)}</div>
-            <div style="font-size:11.5px;color:${acc ? "#0284c7" : "var(--text-muted)"};white-space:nowrap;overflow:hidden;text-overflow:ellipsis" title="${acc ? esc(acc.email) : "Belum terhubung"}">${acc ? esc(acc.email) : "Belum terhubung"}</div>
+            ${statusHtml}
           </div>
         </div>
         ${acc ? `<button type="button" class="btn sm ghost" style="padding:4px 8px;font-size:11.5px;color:var(--danger);flex-shrink:0" onclick="resetAkunSiswa('${safeEmail}','${safeNama}')" title="Putuskan akun Google">Reset</button>` : ""}
@@ -383,6 +405,9 @@ function pSiswa() {
 
   /* LEVEL 1: Daftar Kelas (Kartu konsisten dengan Absensi) */
   if (!curMasterKls) {
+    if (!studentAccountsLoaded && !studentAccountsLoading) {
+      setTimeout(() => loadStudentAccounts(false, true), 0);
+    }
     const cards = klsList
       .map((k, idx) => {
         const students = D.kelas_siswa[k] || [];
