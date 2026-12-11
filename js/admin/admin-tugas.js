@@ -994,7 +994,21 @@ function normalizeAdminImageUrl(f, size = 2400) {
 }
 
 function getHighResAdminImageUrl(f) {
+  if (f && f.provider === "gdrive" && f.publicId) {
+    return `https://lh3.googleusercontent.com/d/${encodeURIComponent(f.publicId)}=s0`;
+  }
   return normalizeAdminImageUrl(f, 2400);
+}
+
+function handleSplitImgError(imgEl, fallbackUrl) {
+  if (imgEl && fallbackUrl && !imgEl.dataset.retried) {
+    imgEl.dataset.retried = "1";
+    imgEl.src = fallbackUrl;
+    return;
+  }
+  if (imgEl) {
+    imgEl.outerHTML = `<div style="margin:auto;text-align:center;color:#cbd5e1;font-size:14px;padding:24px">Preview format gambar ini tidak didukung browser.<br><span style="font-size:12.5px;color:#94a3b8">Klik <b>File asli ↗</b> di kanan atas untuk membuka atau mengunduh file.</span></div>`;
+  }
 }
 
 function renderSplitAttachmentStage() {
@@ -1033,7 +1047,9 @@ function renderSplitAttachmentStage() {
     stageEl.innerHTML = `<iframe src="${esc(cur.url)}" title="${esc(cur.name || "PDF Tugas")}"></iframe>`;
   } else {
     const hiRes = getHighResAdminImageUrl(cur);
-    stageEl.innerHTML = `<img id="tg_split_img" src="${esc(hiRes)}" referrerpolicy="no-referrer" alt="${esc(cur.name || "Foto tugas")}" onload="applySplitImgTransform()" onerror="this.outerHTML='<div style=\'margin:auto;text-align:center;color:#cbd5e1;font-size:14px;padding:24px\'>Preview format gambar ini tidak didukung browser.<br><span style=\'font-size:12.5px;color:#94a3b8\'>Klik <b>File asli ↗</b> di kanan atas untuk membuka atau mengunduh file.</span></div>'" onclick="zoomSplitViewer(tgViewerState.zoom === 1 ? 1 : -(tgViewerState.zoom - 1))" style="cursor:zoom-in" />`;
+    const fallbackRes = normalizeAdminImageUrl(cur, 2400);
+    const safeFallback = esc(fallbackRes !== hiRes ? fallbackRes : "").replace(/'/g, "\'");
+    stageEl.innerHTML = `<img id="tg_split_img" src="${esc(hiRes)}" referrerpolicy="no-referrer" alt="${esc(cur.name || "Foto tugas")}" onload="applySplitImgTransform()" onerror="handleSplitImgError(this,'${safeFallback}')" onclick="zoomSplitViewer(tgViewerState.zoom === 1 ? 1 : -(tgViewerState.zoom - 1))" style="cursor:zoom-in" />`;
     applySplitImgTransform();
   }
 

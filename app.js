@@ -893,7 +893,7 @@ const TugasAPI = {
         return data;
     },
 
-    compressImage(file, maxWidth = 1600, quality = 0.82) {
+    compressImage(file, maxWidth = 2200, quality = 0.90) {
         return new Promise((resolve) => {
             const isHeic = /image\/(heic|heif)/i.test((file && file.type) || '') || /\.(heic|heif)$/i.test((file && file.name) || '');
             const isImgFile = file && (String(file.type || '').startsWith('image/') || isHeic || /\.(jpe?g|png|webp)$/i.test(file.name || ''));
