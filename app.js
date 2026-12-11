@@ -349,12 +349,12 @@ const StudentAuth = {
         catch (e) { return null; }
     },
 
-    set(session) {
+    set(session, silent = false) {
         try {
             if (session) localStorage.setItem(STUDENT_AUTH_KEY, JSON.stringify(session));
             else localStorage.removeItem(STUDENT_AUTH_KEY);
         } catch (e) {}
-        this.notify();
+        if (!silent) this.notify();
     },
 
     logout() {
@@ -402,7 +402,7 @@ const StudentAuth = {
         return this._clientId;
     },
 
-    async verify(credential) {
+    async verify(credential, { silent = false } = {}) {
         const res = await this.call({ action: 'verify', credential });
         const session = {
             credential: res.sessionToken || credential,
@@ -412,7 +412,8 @@ const StudentAuth = {
             student: res.student || null,
             claimed: res.claimed || []
         };
-        this.set(session);
+        this._lastRefreshAt = Date.now();
+        this.set(session, silent);
         return session;
     },
 
@@ -430,14 +431,16 @@ const StudentAuth = {
         const beforeKey = `${cur.linked ? 1 : 0}|${cur.student?.kelas || ''}|${cur.student?.nama || ''}`;
         this._refreshPromise = (async () => {
             try {
-                const updated = await this.verify(cur.credential);
+                const updated = await this.verify(cur.credential, { silent: true });
                 this._lastRefreshAt = Date.now();
                 const afterKey = `${updated.linked ? 1 : 0}|${updated.student?.kelas || ''}|${updated.student?.nama || ''}`;
+                const changed = beforeKey !== afterKey;
                 const unlinked = Boolean(cur.linked && !updated.linked);
                 if (unlinked && typeof TugasAPI !== 'undefined' && typeof TugasAPI.clearDriveCache === 'function') {
                     TugasAPI.clearDriveCache();
                 }
-                return { changed: beforeKey !== afterKey, unlinked, session: updated };
+                if (changed) this.notify();
+                return { changed, unlinked, session: updated };
             } catch (e) {
                 const afterCur = this.get();
                 const expired = Boolean(cur && !afterCur);
@@ -858,6 +861,8 @@ const TugasAPI = {
     _driveTokenExp: 0,
     _driveTokenEmail: '',
     _driveTokenPromise: null,
+    _driveServerCheckedEmail: '',
+    _driveServerPromise: null,
     _driveFolderId: null,
     _driveFolderEmail: '',
     _driveFolderPromise: null,
@@ -867,6 +872,8 @@ const TugasAPI = {
         this._driveTokenExp = 0;
         this._driveTokenEmail = '';
         this._driveTokenPromise = null;
+        this._driveServerCheckedEmail = '';
+        this._driveServerPromise = null;
         this._driveFolderId = null;
         this._driveFolderEmail = '';
         this._driveFolderPromise = null;
@@ -940,8 +947,37 @@ const TugasAPI = {
         }
     },
 
+    async fetchServerDriveToken(emailHint = '', force = false) {
+        const cur = typeof StudentAuth !== 'undefined' ? StudentAuth.get() : null;
+        const normEmail = String(emailHint || (cur && cur.email) || '').trim().toLowerCase();
+        if (!cur || !cur.credential || !normEmail) return '';
+        if (this.hasValidDriveToken(normEmail)) return this._driveToken;
+        if (!force && this._driveServerCheckedEmail === normEmail) return '';
+        if (this._driveServerPromise) return this._driveServerPromise;
+
+        this._driveServerPromise = (async () => {
+            try {
+                const res = await StudentAuth.call({ action: 'drive_token', credential: cur.credential });
+                this._driveServerCheckedEmail = normEmail;
+                if (res && res.connected && res.access_token) {
+                    this._driveToken = res.access_token;
+                    this._driveTokenEmail = normEmail;
+                    this._driveTokenExp = Date.now() + (Number(res.expires_in) || 3500) * 1000;
+                    return res.access_token;
+                }
+                return '';
+            } catch (e) {
+                return '';
+            } finally {
+                this._driveServerPromise = null;
+            }
+        })();
+        return this._driveServerPromise;
+    },
+
     getDriveAccessToken(emailHint = '') {
-        const normEmail = String(emailHint || '').trim().toLowerCase();
+        const cur = typeof StudentAuth !== 'undefined' ? StudentAuth.get() : null;
+        const normEmail = String(emailHint || (cur && cur.email) || '').trim().toLowerCase();
         if (this.hasValidDriveToken(normEmail)) {
             return Promise.resolve(this._driveToken);
         }
@@ -955,37 +991,56 @@ const TugasAPI = {
                 reject(new Error('Google Client ID belum dikonfigurasi pada server.'));
                 return;
             }
+            if (!cur || !cur.credential) {
+                reject(new Error('Silakan masuk dengan akun Google terlebih dahulu.'));
+                return;
+            }
             if (typeof google === 'undefined' || !google.accounts || !google.accounts.oauth2) {
                 reject(new Error('Layanan Google belum siap. Muat ulang halaman lalu coba lagi.'));
                 return;
             }
-            const tokenClient = google.accounts.oauth2.initTokenClient({
+            const codeClient = google.accounts.oauth2.initCodeClient({
                 client_id: clientId,
                 scope: GDRIVE_SCOPE,
+                ux_mode: 'popup',
                 hint: normEmail || undefined,
-                callback: (resp) => {
-                    if (resp && resp.access_token) {
-                        this._driveToken = resp.access_token;
-                        this._driveTokenEmail = normEmail;
-                        this._driveTokenExp = Date.now() + (Number(resp.expires_in) || 3500) * 1000;
-                        resolve(resp.access_token);
-                    } else {
-                        reject(new Error('Izin Google Drive gagal diperoleh. Silakan coba lagi.'));
+                callback: async (resp) => {
+                    if (!resp || !resp.code) {
+                        reject(new Error('Izin Google Drive belum disetujui. Klik Hubungkan lagi, lalu pilih Izinkan di jendela Google.'));
+                        return;
+                    }
+                    try {
+                        const ex = await StudentAuth.call({
+                            action: 'drive_exchange',
+                            credential: cur.credential,
+                            code: resp.code
+                        });
+                        if (ex && ex.access_token) {
+                            this._driveToken = ex.access_token;
+                            this._driveTokenEmail = normEmail;
+                            this._driveTokenExp = Date.now() + (Number(ex.expires_in) || 3500) * 1000;
+                            this._driveServerCheckedEmail = normEmail;
+                            resolve(ex.access_token);
+                        } else {
+                            reject(new Error('Gagal menyimpan izin Google Drive. Silakan coba lagi.'));
+                        }
+                    } catch (e) {
+                        reject(new Error((e && e.message) || 'Gagal menghubungkan Google Drive ke server.'));
                     }
                 },
                 error_callback: (err) => {
                     const t = err && err.type;
                     if (t === 'popup_closed') {
-                        reject(new Error('Jendela izin Google Drive ditutup. Klik tombol kirim/ulangi lalu izinkan akses Drive.'));
+                        reject(new Error('Jendela izin Google Drive ditutup. Klik tombol Hubungkan lagi, lalu pilih Izinkan.'));
                     } else if (t === 'popup_failed_to_open') {
-                        reject(new Error('Pop-up Google Drive terblokir browser. Izinkan pop-up di bilah alamat lalu coba lagi.'));
+                        reject(new Error('Jendela izin Google Drive terblokir browser. Izinkan pop-up di browser lalu coba lagi.'));
                     } else {
-                        reject(new Error('Gagal meminta izin Google Drive.'));
+                        reject(new Error('Gagal meminta izin Google Drive. Silakan coba lagi.'));
                     }
                 }
             });
             // Panggil sinkron agar tidak diblokir pop-up blocker browser
-            tokenClient.requestAccessToken({ prompt: '' });
+            codeClient.requestCode();
         });
 
         const cachedClientId = (typeof StudentAuth !== 'undefined' && StudentAuth._clientId) ? StudentAuth._clientId : '';

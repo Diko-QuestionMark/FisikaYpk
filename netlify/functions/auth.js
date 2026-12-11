@@ -80,6 +80,34 @@ async function ensureStudentTable() {
     );
   `);
   await neonQuery(`ALTER TABLE student_accounts ADD COLUMN IF NOT EXISTS picture TEXT DEFAULT '';`);
+  await neonQuery(`ALTER TABLE student_accounts ADD COLUMN IF NOT EXISTS gdrive_refresh_token TEXT DEFAULT '';`);
+}
+
+function encryptDriveToken(plain) {
+  const val = String(plain || '').trim();
+  if (!val) return '';
+  const iv = crypto.randomBytes(12);
+  const cipher = crypto.createCipheriv('aes-256-gcm', getSessionSecret(), iv);
+  const enc = Buffer.concat([cipher.update(val, 'utf8'), cipher.final()]);
+  const tag = cipher.getAuthTag();
+  return `gd1.${iv.toString('base64url')}.${tag.toString('base64url')}.${enc.toString('base64url')}`;
+}
+
+function decryptDriveToken(stored) {
+  const raw = String(stored || '').trim();
+  if (!raw) return '';
+  const parts = raw.split('.');
+  if (parts.length !== 4 || parts[0] !== 'gd1') return '';
+  try {
+    const iv = Buffer.from(parts[1], 'base64url');
+    const tag = Buffer.from(parts[2], 'base64url');
+    const enc = Buffer.from(parts[3], 'base64url');
+    const decipher = crypto.createDecipheriv('aes-256-gcm', getSessionSecret(), iv);
+    decipher.setAuthTag(tag);
+    return Buffer.concat([decipher.update(enc), decipher.final()]).toString('utf8');
+  } catch (e) {
+    return '';
+  }
 }
 
 async function verifyGoogleToken(credential) {
@@ -266,6 +294,93 @@ exports.handler = async (event) => {
         );
       }
       return jsonRes(200, { ok: true });
+    }
+
+    if (action === 'drive_exchange') {
+      const { email } = await verifyGoogleToken(body.credential);
+      const code = String(body.code || '').trim();
+      if (!code) return jsonRes(400, { error: 'Kode otorisasi Google Drive tidak ditemukan.' });
+      const clientId = process.env.GOOGLE_CLIENT_ID || '';
+      const clientSecret = process.env.GOOGLE_CLIENT_SECRET || '';
+      if (!clientId || !clientSecret) {
+        return jsonRes(500, { error: 'GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET belum dikonfigurasi di server.' });
+      }
+      const form = new URLSearchParams({
+        code,
+        client_id: clientId,
+        client_secret: clientSecret,
+        redirect_uri: 'postmessage',
+        grant_type: 'authorization_code'
+      });
+      const tokRes = await fetch('https://oauth2.googleapis.com/token', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: form.toString()
+      });
+      const tok = await tokRes.json().catch(() => ({}));
+      if (!tokRes.ok || !tok.access_token) {
+        return jsonRes(400, { error: tok.error_description || tok.error || 'Gagal menukar kode izin Google Drive.' });
+      }
+      if (tok.refresh_token) {
+        const encrypted = encryptDriveToken(tok.refresh_token);
+        await neonQuery(
+          'UPDATE student_accounts SET gdrive_refresh_token = $1 WHERE LOWER(email) = LOWER($2);',
+          [encrypted, email]
+        );
+      }
+      return jsonRes(200, {
+        ok: true,
+        connected: true,
+        access_token: tok.access_token,
+        expires_in: Number(tok.expires_in) || 3500,
+        saved_refresh_token: Boolean(tok.refresh_token)
+      });
+    }
+
+    if (action === 'drive_token') {
+      const { email } = await verifyGoogleToken(body.credential);
+      const clientId = process.env.GOOGLE_CLIENT_ID || '';
+      const clientSecret = process.env.GOOGLE_CLIENT_SECRET || '';
+      if (!clientId || !clientSecret) {
+        return jsonRes(200, { ok: true, connected: false, reason: 'not_configured' });
+      }
+      const rows = await neonQuery(
+        'SELECT gdrive_refresh_token FROM student_accounts WHERE LOWER(email) = LOWER($1) LIMIT 1;',
+        [email]
+      );
+      const stored = rows.length ? String(rows[0].gdrive_refresh_token || '') : '';
+      const refreshToken = decryptDriveToken(stored);
+      if (!refreshToken) {
+        if (stored) {
+          await neonQuery('UPDATE student_accounts SET gdrive_refresh_token = $1 WHERE LOWER(email) = LOWER($2);', ['', email]);
+        }
+        return jsonRes(200, { ok: true, connected: false });
+      }
+      const form = new URLSearchParams({
+        client_id: clientId,
+        client_secret: clientSecret,
+        refresh_token: refreshToken,
+        grant_type: 'refresh_token'
+      });
+      const tokRes = await fetch('https://oauth2.googleapis.com/token', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: form.toString()
+      });
+      const tok = await tokRes.json().catch(() => ({}));
+      if (!tokRes.ok || !tok.access_token) {
+        if (tok.error === 'invalid_grant') {
+          await neonQuery('UPDATE student_accounts SET gdrive_refresh_token = $1 WHERE LOWER(email) = LOWER($2);', ['', email]);
+          return jsonRes(200, { ok: true, connected: false, revoked: true });
+        }
+        return jsonRes(200, { ok: true, connected: false, error: tok.error_description || tok.error || 'Gagal menyegarkan token Drive.' });
+      }
+      return jsonRes(200, {
+        ok: true,
+        connected: true,
+        access_token: tok.access_token,
+        expires_in: Number(tok.expires_in) || 3500
+      });
     }
 
     if (action === 'reset_class') {

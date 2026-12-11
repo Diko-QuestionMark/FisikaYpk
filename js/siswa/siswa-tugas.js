@@ -568,21 +568,24 @@ function tugas(id) {
                     <b style="font-size:15px">${sub ? 'Ganti / Kirim Ulang Jawaban' : 'Upload Jawaban'}</b>
                     ${sub ? `<button type="button" class="btn sm ghost" onclick="resetTugasUploadDraft();tugas('${esc(t.id).replace(/'/g, "\\'")}')">Batal</button>` : ''}
                 </div>
-                <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px">
-                    <label class="btn sm ghost" style="cursor:pointer;margin:0">
-                        📷 Ambil Foto
-                        <input type="file" accept="image/*" capture="environment" style="display:none" onchange="addTugasFiles(this.files,'${esc(t.id).replace(/'/g, "\\'")}');this.value=''" />
-                    </label>
-                    <label class="btn sm ghost" style="cursor:pointer;margin:0">
-                        📎 Pilih Foto / PDF
-                        <input type="file" accept="image/*,application/pdf" multiple style="display:none" onchange="addTugasFiles(this.files,'${esc(t.id).replace(/'/g, "\\'")}');this.value=''" />
-                    </label>
-                </div>
-                <div id="tg_pending_list" style="display:flex;flex-direction:column;gap:8px;margin-bottom:12px"></div>
-                <textarea id="tg_siswa_note" placeholder="Catatan tambahan untuk guru" style="min-height:76px;margin-bottom:12px">${sub && sub.catatan_siswa ? esc(sub.catatan_siswa) : ''}</textarea>
-                <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap">
-                    <span id="tg_upload_status" style="font-size:13px;color:var(--text-muted)"></span>
-                    <button type="button" class="btn" id="tg_submit_btn" onclick="submitTugasSiswa('${esc(t.id).replace(/'/g, "\\'")}')">Kirim Tugas</button>
+                <div id="tg_drive_banner" data-tugas-id="${esc(t.id)}" style="margin-bottom:12px"></div>
+                <div id="tg_upload_controls">
+                    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px">
+                        <label class="btn sm ghost" style="cursor:pointer;margin:0">
+                            📷 Ambil Foto
+                            <input type="file" accept="image/*" capture="environment" style="display:none" onchange="addTugasFiles(this.files,'${esc(t.id).replace(/'/g, "\\'")}');this.value=''" />
+                        </label>
+                        <label class="btn sm ghost" style="cursor:pointer;margin:0">
+                            📎 Pilih Foto / PDF
+                            <input type="file" accept="image/*,application/pdf" multiple style="display:none" onchange="addTugasFiles(this.files,'${esc(t.id).replace(/'/g, "\\'")}');this.value=''" />
+                        </label>
+                    </div>
+                    <div id="tg_pending_list" style="display:flex;flex-direction:column;gap:8px;margin-bottom:12px"></div>
+                    <textarea id="tg_siswa_note" placeholder="Catatan tambahan untuk guru" style="min-height:76px;margin-bottom:12px">${sub && sub.catatan_siswa ? esc(sub.catatan_siswa) : ''}</textarea>
+                    <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap">
+                        <span id="tg_upload_status" style="font-size:13px;color:var(--text-muted)"></span>
+                        <button type="button" class="btn" id="tg_submit_btn" onclick="submitTugasSiswa('${esc(t.id).replace(/'/g, "\\'")}')">Kirim Tugas</button>
+                    </div>
                 </div>
             </div>`
         : `
@@ -613,7 +616,10 @@ function tugas(id) {
             </div>
         </div>`;
 
-    if (st && !isWaitingSubs && !isGraded) renderTugasPendingList();
+    if (st && !isWaitingSubs && !isGraded) {
+        initDriveStateForTugas(t.id);
+        renderTugasPendingList();
+    }
 }
 
 function clearPendingTugasPreviews() {
@@ -640,26 +646,168 @@ function getCurrentStudentEmail() {
     return (st && st.email) || (sess && sess.email) || '';
 }
 
-function updateDriveBannerUI() {
-    const banner = document.getElementById('tg_drive_banner');
-    if (!banner || typeof TugasAPI === 'undefined') return;
-    const connected = TugasAPI.hasValidDriveToken(getCurrentStudentEmail());
-    if (connected) {
-        banner.innerHTML = '<span>✅ Google Drive terhubung · File disimpan ke folder <b>Tugas Fisika YPK</b>.</span>';
+function initDriveStateForTugas(tugasId = '') {
+    const email = getCurrentStudentEmail();
+    if (typeof TugasAPI === 'undefined' || !email) {
+        updateDriveBannerUI(tugasId);
+        return;
     }
+    if (TugasAPI.hasValidDriveToken(email) || TugasAPI._driveServerCheckedEmail === email.trim().toLowerCase()) {
+        updateDriveBannerUI(tugasId);
+        return;
+    }
+    const banner = document.getElementById('tg_drive_banner');
+    const controls = document.getElementById('tg_upload_controls');
+    const hasKeepFiles = Array.isArray(tugasKeepFiles) && tugasKeepFiles.length > 0;
+    if (banner) {
+        banner.style.cssText = 'margin-bottom:12px;padding:12px 14px;border-radius:10px;background:var(--bg);border:1px solid var(--border);color:var(--text-muted);font-size:13px';
+        banner.innerHTML = 'Menyiapkan koneksi Google Drive...';
+    }
+    if (controls && !hasKeepFiles) controls.style.display = 'none';
+    TugasAPI.fetchServerDriveToken(email).finally(() => {
+        updateDriveBannerUI(tugasId);
+    });
+}
+
+function updateDriveBannerUI(tugasId = '') {
+    const banner = document.getElementById('tg_drive_banner');
+    const controls = document.getElementById('tg_upload_controls');
+    if (!banner || typeof TugasAPI === 'undefined') return;
+    const tid = tugasId || banner.getAttribute('data-tugas-id') || (location.hash.split('/')[1] || '');
+    const safeTid = esc(tid).replace(/'/g, "\\'");
+    const connected = TugasAPI.hasValidDriveToken(getCurrentStudentEmail());
+    const hasKeepFiles = Array.isArray(tugasKeepFiles) && tugasKeepFiles.length > 0;
+
+    if (connected) {
+        banner.style.cssText = 'display:none';
+        banner.innerHTML = '';
+        if (controls) controls.style.display = '';
+    } else if (hasKeepFiles) {
+        banner.style.cssText = 'margin-bottom:12px;padding:10px 12px;border-radius:10px;background:var(--bg);border:1px solid var(--border);color:var(--text-muted);font-size:13px;line-height:1.45;display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap';
+        banner.innerHTML = `
+            <span style="flex:1;min-width:200px">📁 Hubungkan Google Drive jika ingin menambah foto/PDF baru. Saat jendela Google muncul, pilih <b>Izinkan</b>.</span>
+            <button type="button" class="btn sm ghost" id="tg_connect_drive_btn" onclick="openDriveGuideModal('${safeTid}','connect')">🔗 Hubungkan Drive</button>
+            <div id="tg_drive_connect_status" style="width:100%;font-size:13px;color:#b91c1c;display:none"></div>
+        `;
+        if (controls) controls.style.display = '';
+    } else {
+        banner.style.cssText = 'margin-bottom:4px;padding:16px;border-radius:12px;background:var(--bg);border:1px dashed var(--border);text-align:left';
+        banner.innerHTML = `
+            <div style="font-size:14.5px;font-weight:700;color:var(--text);margin-bottom:6px">📁 Hubungkan Google Drive Terlebih Dahulu</div>
+            <p style="margin:0 0 12px;font-size:13.5px;line-height:1.55;color:var(--text-muted)">
+                Cukup dilakukan <b>sekali saja</b>. Foto atau file PDF tugasmu akan disimpan otomatis ke folder <b>Tugas Fisika YPK</b> di Google Drive kamu sendiri.
+            </p>
+            <button type="button" class="btn" id="tg_connect_drive_btn" onclick="openDriveGuideModal('${safeTid}','connect')">🔗 Hubungkan Google Drive</button>
+            <div id="tg_drive_connect_status" style="margin-top:10px;font-size:13px;color:#b91c1c;display:none"></div>
+        `;
+        if (controls) controls.style.display = 'none';
+    }
+}
+
+function closeDriveGuideModal() {
+    const el = document.getElementById('tg_drive_guide_modal');
+    if (el) el.remove();
+}
+
+function openDriveGuideModal(tugasId = '', mode = 'submit', retryIdx = -1) {
+    closeDriveGuideModal();
+    const el = document.createElement('div');
+    el.id = 'tg_drive_guide_modal';
+    el.className = 'qe-modal-backdrop';
+    el.onclick = (e) => { if (e.target === el) closeDriveGuideModal(); };
+
+    el.innerHTML = `
+        <div class="qe-modal-box" style="max-width:400px;text-align:left;padding:24px 22px">
+            <div style="display:flex;align-items:center;gap:10px;margin-bottom:12px">
+                <div style="width:40px;height:40px;border-radius:12px;background:#eff6ff;color:#2563eb;display:flex;align-items:center;justify-content:center;flex-shrink:0;font-size:20px">📁</div>
+                <div>
+                    <h3 style="margin:0;font-size:17px;line-height:1.3;color:var(--text)">Izinkan Akses Google Drive</h3>
+                    <div style="font-size:12.5px;color:var(--text-muted);margin-top:2px">Cukup disetujui sekali saja</div>
+                </div>
+            </div>
+            <p style="margin:0 0 12px;font-size:13.5px;line-height:1.55;color:var(--text-muted)">
+                Setelah ini jendela Google akan muncul. Supaya jawabanmu bisa terkirim ke guru, ikuti langkah ini:
+            </p>
+            <ul style="margin:0 0 16px;padding-left:18px;font-size:13.5px;line-height:1.6;color:var(--text)">
+                <li style="margin-bottom:6px">Pilih akun Google kamu, lalu klik <b>Izinkan / Lanjutkan</b>.</li>
+                <li style="margin-bottom:6px">File otomatis disimpan ke folder <b>Tugas Fisika YPK</b> di Drive kamu sendiri.</li>
+                <li><b>Aman:</b> Fahsika tidak bisa melihat atau menghapus file lain di Google Drive kamu.</li>
+            </ul>
+            <div style="display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap">
+                <button type="button" class="btn sm ghost" id="tg_drive_guide_cancel">Batal</button>
+                <button type="button" class="btn sm" id="tg_drive_guide_ok">Mengerti, Lanjutkan</button>
+            </div>
+        </div>
+    `;
+    document.body.appendChild(el);
+
+    const onEsc = (ev) => {
+        if (ev.key === 'Escape') {
+            closeDriveGuideModal();
+            document.removeEventListener('keydown', onEsc);
+        }
+    };
+    document.addEventListener('keydown', onEsc);
+
+    const cancelBtn = document.getElementById('tg_drive_guide_cancel');
+    if (cancelBtn) {
+        cancelBtn.onclick = () => {
+            document.removeEventListener('keydown', onEsc);
+            closeDriveGuideModal();
+        };
+    }
+
+    const okBtn = document.getElementById('tg_drive_guide_ok');
+    if (okBtn) {
+        okBtn.onclick = () => {
+            document.removeEventListener('keydown', onEsc);
+            closeDriveGuideModal();
+            // Dipanggil sinkron langsung dari klik tombol agar pop-up Google tidak diblokir browser
+            if (mode === 'connect') {
+                connectGoogleDriveForTugas(tugasId);
+            } else if (mode === 'retry') {
+                retryPendingTugasFile(retryIdx, true);
+            } else {
+                submitTugasSiswa(tugasId, true);
+            }
+        };
+        okBtn.focus();
+    }
+}
+
+let _tgToastTimer = null;
+function showTugasToast(msg, duration = 3200) {
+    let el = document.getElementById('tg_toast');
+    if (!el) {
+        el = document.createElement('div');
+        el.id = 'tg_toast';
+        el.className = 'toast';
+        document.body.appendChild(el);
+    }
+    el.textContent = msg;
+    if (_tgToastTimer) clearTimeout(_tgToastTimer);
+    requestAnimationFrame(() => el.classList.add('on'));
+    _tgToastTimer = setTimeout(() => {
+        el.classList.remove('on');
+        _tgToastTimer = null;
+    }, duration);
 }
 
 function connectGoogleDriveForTugas(tugasId) {
     const btn = document.getElementById('tg_connect_drive_btn');
+    const connectStatusEl = document.getElementById('tg_drive_connect_status');
     const statusEl = document.getElementById('tg_upload_status');
     const email = getCurrentStudentEmail();
+    const origBtnText = btn ? btn.textContent : '🔗 Hubungkan Google Drive';
     if (btn) { btn.disabled = true; btn.textContent = 'Menghubungkan...'; }
+    if (connectStatusEl) { connectStatusEl.textContent = ''; connectStatusEl.style.display = 'none'; }
     if (statusEl) statusEl.textContent = '';
     // Dipanggil sinkron langsung dari klik tombol agar pop-up tidak pernah diblokir browser
     TugasAPI.getDriveAccessToken(email)
         .then(token => {
-            updateDriveBannerUI();
             const tid = tugasId || (location.hash.split('/')[1] || '');
+            updateDriveBannerUI(tid);
+            showTugasToast('Google Drive terhubung · Tugas disimpan ke folder Tugas Fisika YPK');
             tugasPendingFiles.forEach(item => {
                 if (item.status === 'ready' || item.status === 'error') {
                     startTugasBgUpload(item, item.tugasId || tid, token);
@@ -668,8 +816,14 @@ function connectGoogleDriveForTugas(tugasId) {
             renderTugasPendingList();
         })
         .catch(err => {
-            if (statusEl) statusEl.textContent = (err && err.message) || 'Gagal menghubungkan Google Drive.';
-            if (btn) { btn.disabled = false; btn.textContent = '🔗 Hubungkan Drive'; }
+            const msg = (err && err.message) || 'Gagal menghubungkan Google Drive.';
+            if (connectStatusEl) {
+                connectStatusEl.textContent = msg;
+                connectStatusEl.style.display = 'block';
+            } else if (statusEl) {
+                statusEl.textContent = msg;
+            }
+            if (btn) { btn.disabled = false; btn.textContent = origBtnText; }
         });
 }
 
@@ -740,12 +894,16 @@ function removeTugasPendingFile(idx) {
     renderTugasPendingList();
 }
 
-function retryPendingTugasFile(idx) {
+function retryPendingTugasFile(idx, skipDriveGuide = false) {
     const item = tugasPendingFiles[idx];
     if (!item || item.status === 'uploading') return;
     const tid = item.tugasId || (location.hash.split('/')[1] || '');
     const email = getCurrentStudentEmail();
     if (!TugasAPI.hasValidDriveToken(email)) {
+        if (!skipDriveGuide) {
+            openDriveGuideModal(tid, 'retry', idx);
+            return;
+        }
         item.status = 'uploading';
         item.error = '';
         renderTugasPendingList();
@@ -887,7 +1045,7 @@ function showTugasSuccessFeedback(judul = '', fileCount = 0) {
     document.addEventListener('keydown', onEsc);
 }
 
-async function submitTugasSiswa(tugasId) {
+async function submitTugasSiswa(tugasId, skipDriveGuide = false) {
     const tObj = (D.tugas || []).find(x => x && x.id === tugasId);
     if (tObj && isTugasPastDeadline(tObj.deadline)) {
         alert('Batas waktu pengumpulan tugas ini telah berakhir.');
@@ -904,8 +1062,13 @@ async function submitTugasSiswa(tugasId) {
     const note = noteEl ? noteEl.value.trim() : '';
 
     const needsUpload = tugasPendingFiles.some(item => item.status !== 'done' || !item.uploaded);
+    const email = getCurrentStudentEmail();
+    if (needsUpload && !skipDriveGuide && typeof TugasAPI !== 'undefined' && !TugasAPI.hasValidDriveToken(email)) {
+        openDriveGuideModal(tugasId, 'submit');
+        return;
+    }
     // Panggil getDriveAccessToken secara SINKRON sebelum await apa pun agar pop-up tidak diblokir browser
-    const tokenPromise = needsUpload ? TugasAPI.getDriveAccessToken(getCurrentStudentEmail()) : Promise.resolve('');
+    const tokenPromise = needsUpload ? TugasAPI.getDriveAccessToken(email) : Promise.resolve('');
 
     if (btn) { btn.disabled = true; btn.textContent = 'Mengirim...'; }
     try {
@@ -951,8 +1114,21 @@ async function submitTugasSiswa(tugasId) {
     }
 }
 
+function getTugasAuthKey(session) {
+    const s = session !== undefined ? session : (typeof StudentAuth !== 'undefined' ? StudentAuth.get() : null);
+    const st = (s && s.linked && s.student) ? s.student : null;
+    const email = normTugasEmail((st && st.email) || (s && s.email) || '');
+    return `${email}|${st ? 1 : 0}|${st?.kelas || ''}|${st?.nama || ''}`;
+}
+
+let lastTugasAuthKey = getTugasAuthKey();
+
 if (typeof StudentAuth !== 'undefined') {
-    StudentAuth.onChange(() => {
+    StudentAuth.onChange((session) => {
+        const nextAuthKey = getTugasAuthKey(session);
+        if (nextAuthKey === lastTugasAuthKey) return;
+        lastTugasAuthKey = nextAuthKey;
+
         const curEmail = normTugasEmail(getCurrentStudentEmail());
         myTugasSubsLoaded = false;
         myTugasSubsHydrated = false;
